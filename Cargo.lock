@@ -5724,7 +5724,7 @@ dependencies = [
 
 [[package]]
 name = "obsos-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "argon2",
  "browser-sync",
@@ -5757,7 +5757,7 @@ dependencies = [
 
 [[package]]
 name = "obsos-desktop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "arboard",
  "chrono",
@@ -5774,7 +5774,7 @@ dependencies = [
 
 [[package]]
 name = "obsos-fossai"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "dpi",
  "euclid",
@@ -5787,7 +5787,7 @@ dependencies = [
 
 [[package]]
 name = "obsos-media"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "log",
  "openh264",

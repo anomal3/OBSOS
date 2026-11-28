@@ -525,7 +525,9 @@ try {
 // connectionState). Смена дорожки на ходу (камера, экран) не поддерживается.
 try {
   var PC = window.RTCPeerConnection;
-  if (PC && !PC.prototype.addTrack) {
+  // Свой `addTrack` у движка есть, но без RTCRtpSender: признак того, что
+  // остального нет, — `getSenders`.
+  if (PC && !PC.prototype.getSenders) {
     // Дорожки, уже отданные звонку, плееру или AudioContext: второго получателя
     // медиадвижок не выдерживает.
     var taken = new Set(), proto = PC.prototype, handlers = new WeakMap();
