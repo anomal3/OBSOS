@@ -150,17 +150,61 @@ struct Shared {
     connected: AtomicBool,
 }
 
-/// Будит поток соединения пустым UDP-пакетом на его же сокет.
+/// Вход потока соединения: пакеты от потока приёма и «проснись» от команд
+/// и кодеров. Таймаут чтения сокета есть не везде (на FossAi `recv_from`
+/// ждёт пакета сколько угодно) - поэтому сокет читает свой поток, а поток
+/// соединения ждёт на канале с `recv_timeout` и не пропускает таймеры str0m.
+enum Net {
+    Packet(SocketAddr, Vec<u8>),
+    Wake,
+}
+
 #[derive(Clone)]
 struct Waker {
-    sock: Arc<UdpSocket>,
-    to: SocketAddr,
+    tx: Sender<Net>,
 }
 
 impl Waker {
     fn wake(&self) {
-        let _ = self.sock.send_to(&[0], self.to);
+        let _ = self.tx.send(Net::Wake);
     }
+}
+
+/// Поток приёма: блокирующее чтение сокета, пакеты - в канал. Кончается,
+/// когда соединение закрыто (будит его пакет на свой порт из `shutdown`).
+fn spawn_reader(socket: UdpSocket, tx: Sender<Net>, shared: Arc<Shared>) -> Result<(), String> {
+    thread::Builder::new()
+        .name("obsos-rtc-rx".into())
+        .spawn(move || {
+            let mut buf = vec![0u8; 2048];
+            let mut errors = 0u32;
+            while !shared.closed.load(Ordering::Relaxed) {
+                match socket.recv_from(&mut buf) {
+                    Ok((n, source)) => {
+                        if tx.send(Net::Packet(source, buf[..n].to_vec())).is_err() {
+                            break;
+                        }
+                    },
+                    Err(e) if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock
+                            | std::io::ErrorKind::TimedOut
+                            | std::io::ErrorKind::Interrupted
+                            // На Windows ответ ICMP <порт закрыт> приходит ошибкой чтения.
+                            | std::io::ErrorKind::ConnectionReset
+                    ) => {},
+                    Err(e) => {
+                        errors += 1;
+                        if errors <= 3 {
+                            println!("obsos-media: udp recv: {e}");
+                        }
+                        thread::sleep(Duration::from_millis(20));
+                    },
+                }
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Одно соединение. Методы не ждут: ответ — через обратный вызов или событие.
@@ -175,13 +219,16 @@ impl Peer {
     pub fn new(config: PeerConfig, events: EventSink) -> Result<Peer, String> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|e| e.to_string())?;
         let port = socket.local_addr().map_err(|e| e.to_string())?.port();
-        let waker_sock = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| e.to_string())?;
-        let waker_addr = waker_sock.local_addr().map_err(|e| e.to_string())?;
-        let waker = Waker { sock: Arc::new(waker_sock), to: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port) };
+        // Адрес, на который `shutdown` шлёт байт, чтобы поток приёма вышел из recv.
+        let waker_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+        let (net_tx, net_rx) = mpsc::channel();
+        let waker = Waker { tx: net_tx.clone() };
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let (enc_tx, enc_rx) = mpsc::channel();
         let shared = Arc::new(Shared { closed: AtomicBool::new(false), connected: AtomicBool::new(false) });
-        let io = Io::new(socket, port, waker_addr, config, events, cmd_rx, enc_tx, enc_rx, waker.clone(), shared.clone())?;
+        let reader = socket.try_clone().map_err(|e| e.to_string())?;
+        spawn_reader(reader, net_tx, shared.clone())?;
+        let io = Io::new(socket, port, waker_addr, config, events, cmd_rx, enc_tx, enc_rx, net_rx, waker.clone(), shared.clone())?;
         thread::Builder::new().name("obsos-rtc".into()).spawn(move || io.run()).map_err(|e| e.to_string())?;
         Ok(Peer { cmd: cmd_tx, waker, next_channel: AtomicUsize::new(1), shared })
     }
@@ -270,6 +317,7 @@ struct Io {
     cmd_rx: Receiver<Cmd>,
     enc_tx: Sender<Encoded>,
     enc_rx: Receiver<Encoded>,
+    net_rx: Receiver<Net>,
     waker: Waker,
     shared: Arc<Shared>,
     config: PeerConfig,
@@ -298,6 +346,10 @@ struct Io {
     /// Серверы TURN (relay-кандидаты) и срок, до которого их ждёт сбор кандидатов.
     turns: Vec<Turn>,
     turn_deadline: Option<Instant>,
+    /// Кандидаты собеседника, пришедшие до его описания (addIceCandidate раньше
+    /// setRemoteDescription): str0m получает их после описания.
+    remote_set: bool,
+    early_candidates: Vec<Candidate>,
     /// Счётчики RTP для журнала (`OBSOS_MEDIA_STATS=1`, первые пакеты - всегда).
     stats: RtpStats,
 }
@@ -310,6 +362,11 @@ struct RtpStats {
     video_in: u64,
     seen: Vec<Mid>,
     last: Option<Instant>,
+    udp_out: u64,
+    udp_in: u64,
+    udp_errors: u64,
+    loops: u64,
+    next_timeout: Option<Instant>,
 }
 
 fn stats_on() -> bool {
@@ -328,6 +385,7 @@ impl Io {
         cmd_rx: Receiver<Cmd>,
         enc_tx: Sender<Encoded>,
         enc_rx: Receiver<Encoded>,
+        net_rx: Receiver<Net>,
         waker: Waker,
         shared: Arc<Shared>,
     ) -> Result<Io, String> {
@@ -342,6 +400,7 @@ impl Io {
         let mut rtc = cfg.build(Instant::now());
         let ip = primary_ip();
         let host = SocketAddr::new(ip, port);
+        println!("obsos-media: host address {host}, ice ufrag {}", rtc.direct_api().local_ice_credentials().ufrag);
         let mut candidates = Vec::new();
         if !config.relay_only {
             match Candidate::host(host, "udp") {
@@ -375,6 +434,7 @@ impl Io {
             cmd_rx,
             enc_tx,
             enc_rx,
+            net_rx,
             waker,
             shared,
             config,
@@ -399,6 +459,8 @@ impl Io {
             next_remote_channel: 1 << 20,
             turns,
             turn_deadline: None,
+            remote_set: false,
+            early_candidates: Vec::new(),
             stats: RtpStats::default(),
         };
         io.start_stun();
@@ -413,6 +475,10 @@ impl Io {
     fn run(mut self) {
         let mut buf = vec![0u8; 2048];
         loop {
+            // Время - каждый оборот: и пакеты, и «проснись» тоже его двигают.
+            if let Err(e) = self.rtc.handle_input(Input::Timeout(Instant::now())) {
+                log::warn!("obsos-media: rtc timeout: {e:?}");
+            }
             while let Ok(cmd) = self.cmd_rx.try_recv() {
                 if !self.command(cmd) {
                     self.shutdown();
@@ -429,15 +495,30 @@ impl Io {
                     return;
                 },
             };
+            self.stats.loops += 1;
+            self.stats.next_timeout = Some(timeout);
             self.check_stun_deadline();
             self.turn_tick();
             self.log_stats();
             let now = Instant::now();
             let wait = timeout.saturating_duration_since(now).clamp(Duration::from_millis(1), Duration::from_millis(100));
-            let _ = self.socket.set_read_timeout(Some(wait));
-            match self.socket.recv_from(&mut buf) {
+            let got = match self.net_rx.recv_timeout(wait) {
+                Ok(Net::Packet(source, data)) => {
+                    let n = data.len().min(buf.len());
+                    buf[..n].copy_from_slice(&data[..n]);
+                    Ok((n, source))
+                },
+                Ok(Net::Wake) | Err(mpsc::RecvTimeoutError::Timeout) => Err(std::io::Error::from(std::io::ErrorKind::TimedOut)),
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    self.shutdown();
+                    return;
+                },
+            };
+            match got {
                 Ok((n, source)) => {
-                    if source == self.waker_addr {
+                    // Будильник - один нулевой байт (на FossAi адрес отправителя у
+                    // петли не 127.0.0.1); ни STUN, ни DTLS, ни RTP такими не бывают.
+                    if source == self.waker_addr || (n == 1 && buf[0] == 0) {
                         continue;
                     }
                     if let Some(i) = self.turns.iter().position(|t| t.server() == source) {
@@ -452,6 +533,7 @@ impl Io {
                     } else {
                         self.host
                     };
+                    self.stats.udp_in += 1;
                     let Ok(contents) = (&buf[..n]).try_into() else { continue };
                     let input = Input::Receive(Instant::now(), Receive { proto: Protocol::Udp, source, destination, contents });
                     if self.rtc.accepts(&input) {
@@ -463,7 +545,12 @@ impl Io {
                 Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {},
                 // На Windows ответ ICMP «порт закрыт» приходит ошибкой чтения.
                 Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {},
-                Err(e) => log::warn!("obsos-media: udp recv: {e}"),
+                Err(e) => {
+                    self.stats.udp_errors += 1;
+                    if self.stats.udp_errors <= 3 {
+                        println!("obsos-media: udp recv: {e}");
+                    }
+                },
             }
             if let Err(e) = self.rtc.handle_input(Input::Timeout(Instant::now())) {
                 log::warn!("obsos-media: rtc timeout: {e:?}");
@@ -483,8 +570,14 @@ impl Io {
                     if let Some(i) = self.turns.iter().position(|x| x.relay() == Some(t.source)) {
                         self.turns[i].send_to(Instant::now(), t.destination, &t.contents);
                         self.turn_flush(i);
-                    } else if let Err(e) = self.socket.send_to(&t.contents, t.destination) {
-                        log::debug!("obsos-media: udp send {}: {e}", t.destination);
+                    } else {
+                        self.stats.udp_out += 1;
+                        if let Err(e) = self.socket.send_to(&t.contents, t.destination) {
+                            self.stats.udp_errors += 1;
+                            if self.stats.udp_errors <= 3 {
+                                println!("obsos-media: udp send {}: {e}", t.destination);
+                            }
+                        }
                     }
                 },
                 Ok(Output::Event(e)) => self.event(e),
@@ -727,6 +820,12 @@ impl Io {
             },
             Cmd::SetRemote(kind, sdp, done) => {
                 let r = self.set_remote(kind, &sdp);
+                if r.is_ok() {
+                    self.remote_set = true;
+                    for cand in std::mem::take(&mut self.early_candidates) {
+                        self.rtc.add_remote_candidate(cand);
+                    }
+                }
                 if let Err(ref e) = r {
                     log::warn!("obsos-media: setRemoteDescription({kind:?}): {e}");
                 }
@@ -738,8 +837,15 @@ impl Io {
                     return true;
                 }
                 match Candidate::from_sdp_string(c) {
-                    Ok(cand) => self.rtc.add_remote_candidate(cand),
-                    Err(e) => log::debug!("obsos-media: remote candidate skipped ({e:?}): {c}"),
+                    Ok(cand) => {
+                        println!("obsos-media: remote candidate {} {:?}{}", cand.addr(), cand.kind(), if self.remote_set { "" } else { " (before the description, kept)" });
+                        if self.remote_set {
+                            self.rtc.add_remote_candidate(cand);
+                        } else {
+                            self.early_candidates.push(cand);
+                        }
+                    },
+                    Err(e) => println!("obsos-media: remote candidate skipped ({e:?})"),
                 }
             },
             Cmd::CreateChannel(id, init) => {
@@ -968,6 +1074,7 @@ impl Io {
 
     fn shutdown(&mut self) {
         self.shared.closed.store(true, Ordering::Relaxed);
+        let _ = self.socket.send_to(&[0], self.waker_addr);
         self.rtc.disconnect();
         for i in 0..self.turns.len() {
             self.turns[i].close();
@@ -1072,14 +1179,15 @@ impl Io {
             return;
         }
         self.stats.last = Some(now);
-        if !self.shared.connected.load(Ordering::Relaxed) && self.stats.audio_in + self.stats.audio_out == 0 {
+        if !self.shared.connected.load(Ordering::Relaxed) && self.stats.audio_in + self.stats.audio_out + self.stats.udp_out == 0 {
             return;
         }
         let s = &self.stats;
         let relayed: (u64, u64) = self.turns.iter().map(|t| t.stats()).fold((0, 0), |a, t| (a.0 + t.sent, a.1 + t.received));
         println!(
-            "obsos-media: rtp sent audio {} video {}, received audio {} video {}, via TURN sent {} received {}",
-            s.audio_out, s.video_out, s.audio_in, s.video_in, relayed.0, relayed.1
+            "obsos-media: rtp sent audio {} video {}, received audio {} video {}, via TURN sent {} received {}, udp out {} in {}, ice {:?}, loops {}, next timer in {:?} ms, remote set {}",
+            s.audio_out, s.video_out, s.audio_in, s.video_in, relayed.0, relayed.1, s.udp_out, s.udp_in, self.ice, s.loops,
+            s.next_timeout.map(|t| t.saturating_duration_since(now).as_millis()), self.remote_set
         );
     }
 }

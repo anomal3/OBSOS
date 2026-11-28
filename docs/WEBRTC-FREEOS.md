@@ -16,6 +16,7 @@ servo-media Backend  ←── crates/obsos-media/src/backend.rs  (возмож�
    hub.rs      дорожка: источник → подписчики (очереди с потерей при переполнении)
    capture.rs  микрофон → куски по 10 мс; экран → кадры с частотой N
    rtc.rs      соединение на str0m: свой UDP-поток, кодеры/декодеры на потоках
+   turn.rs     клиент TURN (relay-кандидаты) поверх сокета соединения
    codec.rs    Opus (opus-rs, чистый Rust) · H.264 CB (OpenH264 из исходников)
    mixer.rs    один выход динамиков на все дорожки, запас от джиттера
    devices.rs  КОНТРАКТ ПЛАТФОРМЫ (ниже)
@@ -33,7 +34,7 @@ obsos-desktop/src/media.rs (cpal + xcap)    obsos-fossai/src/media.rs (SYS_SOUND
 * **str0m, а не webrtc-rs.** Sans-IO и синхронный: ложится на модель
   servo-media (поток контроллера + свои потоки), не тянет tokio, а крипто —
   aws-lc-rs, который уже собран под FossAi для rustls (запасной путь —
-  возможность `rust-crypto`, чистый Rust). Минус — нет TURN (см. план).
+  возможность `rust-crypto`, чистый Rust). TURN str0m не говорит — свой клиент (`turn.rs`, ниже).
 * **Opus — opus-rs** (чистый Rust, заявлена побитовая совместимость с
   libopus): ни C, ни cmake под FossAi. 48 кГц, моно, 20 мс, 32 кбит/с, FEC.
 * **Видео — H.264 Constrained Baseline через OpenH264** (C++ из исходников
@@ -68,55 +69,111 @@ obsos-desktop/src/media.rs (cpal + xcap)    obsos-fossai/src/media.rs (SYS_SOUND
 * servo-script: `GetDisplayMedia` (разрешение — как у камеры: своего имени в
   Servo нет), `AddTrack` (как `addStream`, без `RTCRtpSender`).
 
-## Состояние (28.11.2026)
+## Состояние (28.11.2026, этап 2)
 
-Сделано и проверено на Windows (`obsos.exe --features native-media`, без
-GStreamer):
+### Windows (`obsos.exe --features native-media`, без GStreamer)
 
 * `cargo run -p obsos-media --example loopback --release` — два соединения в
   одном процессе: ICE (host), DTLS, SCTP-канал (ping/pong), Opus в обе
-  стороны (rms 0.212 у синуса 0.3), H.264 640×360 — 89 кадров за ~14 с при
-  подаче 15 к/с (кодер пропускает кадры по битрейту на «шумной» картинке —
-  проверить частоту на настоящем экране).
+  стороны (rms 0.212 у синуса 0.3), H.264 640×360.
 * `tools\webrtc-test\run.cmd auto` — страница с двумя RTCPeerConnection
-  внутри OBSOS: `WEBRTC OK` — канал в обе стороны, звук A↔B, показ экрана
-  1920×1080 в `<video>`; с `OBSOS_MEDIA_TEST_TONE=440` пик на динамиках 0.305
-  (тон 0.3): микрофон → Opus → SRTP → декодер → `<audio>` → микшер → cpal.
-* Выбор микрофона: виртуальные входы (Oculus, VB-Cable…) пропускаются,
-  `OBSOS_MIC=<часть имени>` — явный выбор. На ПК Романа оба входа отдают
-  тишину (в Realtek ничего не включено) — живой голос не проверен.
-* obsos-fossai: `media.rs` — динамики через `SYS_SOUND` (i16 стерео 48 кГц,
-  запись ждёт карту), экран через `SYS_SCREENCAP` (CAP_INFO/START/GRAB/STOP,
-  с указателем).
-* **Сборка под FossAi проходит** (fossai-builder, снимок ветки в
-  `build\obsos-src-webrtc`, вывод — `build\obsos-webrtc-out\servo-browser-x86_64`,
-  общий `build\linux` не трогался): getrandom 0.3.4 «как vita» (FossAi
-  ac4fa0d, build-servoprobe.sh), openh264-sys2 через xtask (ОС freeos как
-  linux, env newlib, ветка Fuchsia в WelsThreadLib.cpp, `usleep` → `nanosleep`).
-  Без nasm OpenH264 собран без ассемблера (медленнее; nasm в образ — потом).
+  внутри OBSOS: `WEBRTC OK`, показ экрана 1920×1080 в `<video>`, с
+  `OBSOS_MEDIA_TEST_TONE=440` пик на динамиках 0.305.
+* **TURN** (этап 2): тот же loopback только через relay-кандидаты локального
+  coturn в Docker с `use-auth-secret` (как у Rupor на 88.214.54.202) —
+  `LOOPBACK OK`, через TURN ~600/350 пакетов за 5 с;
+  `powershell -File tools\webrtc-test\run-relay.ps1` — страница в OBSOS с
+  `iceServers: [{urls: "turn:…", username, credential}]` и
+  `iceTransportPolicy: "relay"`: `WEBRTC OK`, кандидаты только `typ relay`,
+  экран 1920×1080, звук 0.305. Секрет coturn создаётся на запуск и нигде не
+  остаётся (контейнер удаляется, файл команд с паролем стирается).
+
+### FossAi (QEMU, сценарий харнесса `obsos-webrtc`)
+
+Бинарник — эта ветка, собранная fossai-builder в
+`E:\BlueGit\FreeOpenSourseSystemAI\build\obsos-webrtc-out` (снимок дерева в
+`build\obsos-src-webrtc`, общий `build\linux` не трогается). Пакет для теста
+берёт его переменная xtask FossAi `FOSSAI_OBSOS_DIR` (без неё — как всегда,
+`build/linux/servo-browser-<арх>`):
+
+```
+set "FOSSAI_OBSOS_DIR=E:\BlueGit\FreeOpenSourseSystemAI\build\obsos-webrtc-out"
+xt.ps1 <лог> test -r -a x86_64 -s install,obsos-webrtc -j 1
+```
+
+(`install` обязателен после пересборки: Installed-сценарии берут пакет с
+диска, записанного при установке.) Страница `/webrtc.html` харнесса
+скачивается в гостя (`/bin/fetch`) и открывается как `file://` —
+`MediaDevices` в Servo `[SecureContext]`, а `http://10.0.2.2` таким не
+считается (`127.0.0.1` и https — считаются, у Rupor проблемы нет). Переменные
+для проверок — ключом `--env OBSOS_…=…` (ядро FossAi окружения программам не
+передаёт).
+
+Результат 28.11: ICE Completed, DTLS/SRTP подняты, канал данных ping/pong,
+Opus в обе стороны (~50 пакетов/с каждой стороной), экран 1280×720 через
+H.264 декодирован в `<video>` (~7 к/с: OpenH264 без ассемблера, программно),
+тон 440 Гц доходит до `SYS_SOUND` (пик 0.305, тон в WAV QEMU), `RESULT OK`.
+
+Что пришлось исправить по дороге (rtc.rs): на FossAi таймаут чтения UDP не
+действует — `recv_from` ждёт пакета бесконечно, а цикл соединения на пакетах
+будильника делал `continue` и ни разу не передавал str0m время, ICE стоял в
+New без единой проверки. Теперь сокет читает свой поток (`obsos-rtc-rx`),
+поток соединения ждёт на канале (`recv_timeout`), время — каждый оборот;
+кандидаты, пришедшие раньше удалённого описания, копятся до него.
+
+### Микрофон FossAi
+
+Вход HDA в ядре есть (FossAi bb90997: `hda::capture_*`, сценарий `hda-mic`),
+но наружу выведен только Linux-слою (`pcmC0D1c` = `hw:0,1`, 48 кГц, S16,
+стерео) и команде `mic`. Нативного вызова для своих программ нет — в
+`obsos-fossai/src/media.rs` заглушка с TODO (как подключить, когда вызов
+появится: i16 стерео → `downmix` → f32 моно кусками по CHUNK). На FossAi
+`getUserMedia` пока работает только с `--env OBSOS_MEDIA_TEST_TONE=<Гц>`.
 
 Переменные для проверок: `OBSOS_MEDIA_AUTOALLOW=<origin>` (разрешение без
-вопроса одному сайту), `OBSOS_MEDIA_STATS=1` (пики раз в 5 с),
-`OBSOS_MEDIA_TEST_TONE=<Гц>` (синус вместо микрофона).
+вопроса одному сайту; у `file://` origin — `null`), `OBSOS_MEDIA_STATS=1`
+(пики и счётчики RTP/UDP/TURN раз в 5 с), `OBSOS_MEDIA_TEST_TONE=<Гц>` (синус
+вместо микрофона). Журнал соединения всегда: адрес и ufrag, удалённые
+кандидаты, смена ICE, «DTLS and SRTP up», первый пакет по каждой mid, первый
+декодированный кадр.
+
+## TURN (crates/obsos-media/src/turn.rs)
+
+str0m (крейт `is`) понимает relay-кандидаты (`Candidate::relayed`, `Transmit`
+с источником = адрес на сервере, `Receive` с назначением = он же), но сам
+TURN не говорит. Свой клиент поверх того же UDP-сокета:
+
+* Allocate с долговременными учётными данными: 401 → REALM/NONCE → ключ
+  MD5(логин:realm:пароль) → MESSAGE-INTEGRITY (HMAC-SHA1); 438 — новый NONCE и
+  повтор; REQUESTED-TRANSPORT UDP, LIFETIME 600.
+* На каждого собеседника ChannelBind (заодно ставит разрешение), пакеты до
+  ответа ждут в очереди, потом ChannelData; Data- и Send-индикации понимаются.
+* Refresh за 80 % срока, каналы — раз в 4 минуты, повторы запросов (500 мс,
+  удвоение, 7 попыток), Refresh(0) при закрытии.
+* Сбор кандидатов ждёт сервер до 5 с; адрес на сервере → relay-кандидат,
+  внешний адрес из ответа → srflx (если не `relay`).
+* Логин и пароль приходят со страницы (`iceServers` → правка servo-script →
+  `turn://логин:пароль@host:port`) и живут только в памяти: ни они, ни ключ в
+  журнал не пишутся (`Debug` у `TurnServer` — только адрес).
+* SHA-1/HMAC/MD5 — свои (без новых крейтов, одинаково под Windows и FossAi),
+  тесты: векторы RFC 2202/5769, обмен с «сервером» в памяти.
+* Нет: `turns:` (TLS) и TURN по TCP; проверка MESSAGE-INTEGRITY ответов
+  сервера (ответы сопоставляются по номеру транзакции).
 
 ## Чего нет / план
 
-1. **TURN** (Rupor ходит через coturn 88.214.54.202): клиент TURN поверх того
-   же сокета — Allocate с долговременными учётными данными, CreatePermission,
-   ChannelBind/Send-индикации; relay-кандидат → `Candidate::relayed`. STUN-
-   сообщения уже разбирает `str0m::ice::StunMessage`. Без TURN звонок пройдёт
-   только при прямой/srflx-связности.
-2. **Микрофон FossAi** — когда у ядра будет вход HDA для своих программ
-   (сейчас делается; в слое Linux это `hw:0,1`, 48 кГц/16 бит/стерео).
-3. **QEMU под FossAi** (сборка уже есть): положить
-   `servo-browser-x86_64` в пакет OBSOS образа (через замок xt.ps1, образ —
-   только по слову Романа), сценарий: tools/webrtc-test/index.html?auto из
-   локального сервера, `OBSOS_MEDIA_AUTOALLOW`, снимок `<video>` и журнал
-   `obsos-media: speaker peak` с `OBSOS_MEDIA_TEST_TONE`.
-4. Камера (`create_videoinput_stream` → None), `deviceId`/`setSinkId`,
-   `getStats`, эхоподавление, `replaceTrack`, несколько мониторов на выбор
-   (сейчас главный), окно выбора экрана в оболочке.
-5. С `video` (GStreamer) вместе: запасным бэкендом поставить GStreamer, чтобы
+1. **Rupor через TURN на FossAi вживую** — следующий шаг: OBSOS на FossAi в
+   web.pynop.online, звонок с ПК; на Windows проверить звонок Rupor ↔ Chrome
+   с настоящим coturn (секрет — только на сервере, страница получает
+   временную учётку).
+2. **Микрофон FossAi** — нативный вызов захвата в ядре (см. выше).
+3. Видео на FossAi медленное (~7 к/с 1280×720): nasm в fossai-builder для
+   OpenH264, меньший размер/частота для показа экрана.
+4. `turns:`/TCP для сетей, где UDP закрыт.
+5. Камера (`create_videoinput_stream` → None), `deviceId`/`setSinkId`,
+   `getStats`, эхоподавление, `replaceTrack`, выбор монитора и окно выбора
+   экрана в оболочке.
+6. С `video` (GStreamer) вместе: запасным бэкендом GStreamer, чтобы
    `<video src>` файлов играл (сейчас при native-media — пустышка Servo).
-6. Пробуждение потока соединения пакетом на петлю — заменить на ожидание с
-   несколькими источниками; mDNS-кандидаты Chrome (`*.local`) пропускаются.
+7. mDNS-кандидаты Chrome (`*.local`) пропускаются — с Chrome в одной сети
+   нужен srflx/relay.
