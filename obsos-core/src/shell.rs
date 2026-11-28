@@ -1481,6 +1481,11 @@ impl Shell {
         let url = self.tab_index(id).and_then(|i| self.tabs[i].real_url.clone());
         let Some(url) = url else { return request.deny() };
         let origin = url.origin().ascii_serialization();
+        // Проверки без человека (tools/webrtc-test): разрешение одному сайту.
+        if std::env::var("OBSOS_MEDIA_AUTOALLOW").is_ok_and(|o| o == origin) {
+            println!("browser: permission {what}: auto-allowed for {origin}");
+            return request.allow();
+        }
         if self.granted.contains(&(origin.clone(), what)) {
             return request.allow();
         }

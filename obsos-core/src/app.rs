@@ -732,7 +732,14 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
     // стояла (`localStorage.setItem`).
     remove_stale_shm(&profile.servo_dir(), 0);
     // Звонки и микрофон: движок спрашивает разрешение у оболочки.
-    if window::platform().webrtc_available() {
+    // Свои звонки без GStreamer (obsos-media): бэкенд ставится до Servo —
+    // экземпляр servo-media один, кто первым, того и бэкенд.
+    let native_media = window::platform().media_devices();
+    if let Some(ref devices) = native_media {
+        obsos_media::install(devices.clone(), None);
+        println!("browser: native media backend (obsos-media)");
+    }
+    if native_media.is_some() || window::platform().webrtc_available() {
         prefs.dom_webrtc_enabled = true;
         prefs.dom_webrtc_transceiver_enabled = true;
     }

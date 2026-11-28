@@ -1,0 +1,103 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>OBSOS WebRTC test</title>
+<style>
+  body { font: 14px sans-serif; margin: 12px; }
+  video { width: 480px; height: 270px; background: #222; }
+  pre { background: #eee; padding: 8px; max-height: 300px; overflow: auto; }
+  button { margin-right: 6px; }
+</style>
+<h3>OBSOS: звонок между двумя соединениями на одной странице</h3>
+<p>
+  <button id="start">Старт (микрофон + экран)</button>
+  <button id="mic">Только микрофон</button>
+  <button id="stop">Стоп</button>
+  — с <code>#auto</code> в адресе запускается сам.
+</p>
+<video id="remote" autoplay playsinline muted></video>
+<audio id="remoteAudio" autoplay></audio>
+<pre id="log"></pre>
+<script>
+"use strict";
+const log = (...a) => {
+  const line = a.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ");
+  document.getElementById("log").textContent += line + "\n";
+  console.log("webrtc-test: " + line);
+};
+const state = { dcAB: false, dcBA: false, trackA: [], trackB: [], videoSize: "", err: "" };
+function report(final) {
+  const ok = state.dcAB && state.dcBA && state.trackB.includes("audio") &&
+    (!state.wantVideo || (state.trackB.includes("video") && state.videoSize)) && state.trackA.includes("audio");
+  document.title = (ok ? "WEBRTC OK" : (final ? "WEBRTC FAIL" : "WEBRTC ...")) + " " + JSON.stringify(state);
+  return ok;
+}
+let pcA, pcB;
+async function run(withScreen) {
+  state.wantVideo = withScreen;
+  try {
+    pcA = new RTCPeerConnection({ iceServers: [] });
+    pcB = new RTCPeerConnection({ iceServers: [] });
+    for (const [name, pc, other] of [["A", pcA, () => pcB], ["B", pcB, () => pcA]]) {
+      pc.onicecandidate = e => { if (e.candidate) { log(name, "candidate", e.candidate.candidate); other().addIceCandidate(e.candidate); } };
+      pc.oniceconnectionstatechange = () => log(name, "ice", pc.iceConnectionState);
+      pc.onsignalingstatechange = () => log(name, "signaling", pc.signalingState);
+    }
+    pcA.ontrack = e => { log("A track", e.track.kind); state.trackA.push(e.track.kind); report(); };
+    pcB.ontrack = e => {
+      log("B track", e.track.kind);
+      state.trackB.push(e.track.kind);
+      const ms = new MediaStream([e.track]);
+      if (e.track.kind === "video") {
+        const v = document.getElementById("remote");
+        v.srcObject = ms;
+        v.onloadedmetadata = () => { state.videoSize = v.videoWidth + "x" + v.videoHeight; log("video", state.videoSize); report(); };
+        v.play().catch(err => log("video play", String(err)));
+      } else {
+        const a = document.getElementById("remoteAudio");
+        a.srcObject = ms;
+        a.play().catch(err => log("audio play", String(err)));
+      }
+      report();
+    };
+    const dcA = pcA.createDataChannel("test");
+    dcA.onopen = () => { log("dc A open"); dcA.send("ping"); };
+    dcA.onmessage = e => { log("A got", e.data); if (e.data === "pong") { state.dcBA = true; report(); } };
+    pcB.ondatachannel = e => {
+      const dcB = e.channel;
+      dcB.onmessage = ev => { log("B got", ev.data); if (ev.data === "ping") { state.dcAB = true; dcB.send("pong"); report(); } };
+    };
+
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    log("mic tracks", mic.getTracks().map(t => t.kind));
+    pcA.addStream(mic);
+    if (withScreen) {
+      const screen = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      log("screen tracks", screen.getTracks().map(t => t.kind));
+      pcA.addTrack(screen.getVideoTracks()[0], screen);
+    }
+    // Обратная сторона шлёт тот же микрофон — проверка звука в обе стороны.
+    const mic2 = await navigator.mediaDevices.getUserMedia({ audio: true });
+    pcB.addStream(mic2);
+
+    const offer = await pcA.createOffer();
+    log("offer m-lines", (offer.sdp.match(/^m=/gm) || []).length);
+    await pcA.setLocalDescription(offer);
+    await pcB.setRemoteDescription(offer);
+    const answer = await pcB.createAnswer();
+    await pcB.setLocalDescription(answer);
+    await pcA.setRemoteDescription(answer);
+    log("negotiated");
+  } catch (e) {
+    state.err = String(e);
+    log("ERROR", String(e));
+  }
+  report();
+  setTimeout(() => log("final", report(true) ? "OK" : "FAIL"), 15000);
+}
+document.getElementById("start").onclick = () => run(true);
+document.getElementById("mic").onclick = () => run(false);
+document.getElementById("stop").onclick = () => { pcA && pcA.close(); pcB && pcB.close(); log("closed"); };
+const mode = location.hash.slice(1) || location.search.slice(1);
+if (mode === "auto") run(true);
+if (mode === "automic") run(false);
+</script>

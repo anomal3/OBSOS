@@ -39,6 +39,18 @@ struct Krate {
 
 const SCRIPT_EDITS: &[Edit] = &[
     Edit {
+        file: "dom/media/mediadevices.rs",
+        old: "    /// <https://w3c.github.io/mediacapture-main/#dom-mediadevices-enumeratedevices>\n",
+        new: "    // __obsos__: показ экрана <https://w3c.github.io/mediacapture-screen-share/>.\n    // Разрешение — то же, что у камеры (своего имени в Servo нет).\n    fn GetDisplayMedia(\n        &self,\n        cx: &mut CurrentRealm,\n        options: &crate::dom::bindings::codegen::Bindings::MediaDevicesBinding::DisplayMediaStreamOptions,\n    ) -> RootedPromise {\n        let p = Promise::new_in_realm(cx);\n        let Some(video) = convert_constraints(&options.video) else {\n            p.reject_error(cx, crate::dom::bindings::error::Error::Type(c\"getDisplayMedia: video is required\".to_owned()));\n            return p;\n        };\n        if crate::dom::permission::permissions::request_permission_to_use(crate::dom::bindings::codegen::Bindings::PermissionStatusBinding::PermissionName::Camera, &self.global()) != crate::dom::bindings::codegen::Bindings::PermissionStatusBinding::PermissionState::Granted {\n            p.reject_error(cx, crate::dom::bindings::error::Error::NotAllowed(None));\n            return p;\n        }\n        match servo_media::streams::display::create_display_stream(video) {\n            Some(id) => {\n                let stream = MediaStream::new(cx, &self.global());\n                let track = MediaStreamTrack::new(cx, &self.global(), id, MediaStreamType::Video);\n                stream.add_track(&track);\n                p.resolve_native(cx, &stream);\n            },\n            None => p.reject_error(cx, crate::dom::bindings::error::Error::NotAllowed(None)),\n        }\n        p\n    }\n\n    /// <https://w3c.github.io/mediacapture-main/#dom-mediadevices-enumeratedevices>\n",
+        count: 1,
+    },
+    Edit {
+        file: "dom/webrtc/rtcpeerconnection.rs",
+        old: "    /// <https://w3c.github.io/webrtc-pc/#legacy-interface-extensions>\n    fn AddStream(",
+        new: "    // __obsos__: addTrack без RTCRtpSender — дорожка уходит как в addStream.\n    fn AddTrack(&self, track: &MediaStreamTrack, _stream: Option<&MediaStream>) {\n        self.controller\n            .borrow()\n            .as_ref()\n            .unwrap()\n            .add_stream(&track.id());\n    }\n\n    /// <https://w3c.github.io/webrtc-pc/#legacy-interface-extensions>\n    fn AddStream(",
+        count: 1,
+    },
+    Edit {
         file: "dom/webrtc/rtcdatachannel.rs",
         old: "        let servo_media_id = servo_media_id.unwrap_or(\n            controller\n                .as_ref()\n                .unwrap()\n                .create_data_channel(init)\n                .expect(\"Expected data channel id\"),\n        );\n",
         new: "        // __obsos__: было `unwrap_or`, и канал создавался даже для чужого: обе\n        // стороны порождали их по кругу (тысячи потоков, звук замирал).\n        let servo_media_id = servo_media_id.unwrap_or_else(|| {\n            controller\n                .as_ref()\n                .unwrap()\n                .create_data_channel(init)\n                .expect(\"Expected data channel id\")\n        });\n",
@@ -347,6 +359,12 @@ const SERVO_EDITS: &[Edit] = &[
 const STREAMS_EDITS: &[Edit] = &[
     Edit {
         file: "lib.rs",
+        old: "pub mod registry;\n",
+        new: "pub mod registry;\n\n/// __obsos__: показ экрана (`getDisplayMedia`) — дорожку создаёт бэкенд\n/// OBSOS (obsos-media), servo-script зовёт его через эту точку.\npub mod display {\n    use std::sync::OnceLock;\n\n    use crate::capture::MediaTrackConstraintSet;\n    use crate::registry::MediaStreamId;\n\n    pub type Factory = Box<dyn Fn(MediaTrackConstraintSet) -> Option<MediaStreamId> + Send + Sync>;\n\n    static FACTORY: OnceLock<Factory> = OnceLock::new();\n\n    pub fn set_factory(factory: Factory) {\n        let _ = FACTORY.set(factory);\n    }\n\n    pub fn create_display_stream(set: MediaTrackConstraintSet) -> Option<MediaStreamId> {\n        FACTORY.get().and_then(|f| f(set))\n    }\n}\n",
+        count: 1,
+    },
+    Edit {
+        file: "lib.rs",
         old: "    fn ty(&self) -> MediaStreamType;\n}\n",
         new: "    fn ty(&self) -> MediaStreamType;\n    // __obsos__: `track.enabled` и `track.stop()` (patches/README.md).\n    fn set_enabled(&mut self, _enabled: bool) {}\n    fn stop(&mut self) {}\n}\n",
         count: 1,
@@ -441,6 +459,24 @@ const MEDIA_GST_EDITS: &[Edit] = &[
 ];
 
 const BINDINGS_EDITS: &[Edit] = &[
+    Edit {
+        file: "webidls/MediaDevices.webidl",
+        old: "    Promise<MediaStream> getUserMedia(optional MediaStreamConstraints constraints = {});\n};\n",
+        new: "    Promise<MediaStream> getUserMedia(optional MediaStreamConstraints constraints = {});\n    // __obsos__\n    Promise<MediaStream> getDisplayMedia(optional DisplayMediaStreamOptions options = {});\n};\n\n// __obsos__: <https://w3c.github.io/mediacapture-screen-share/#displaymediastreamoptions>\ndictionary DisplayMediaStreamOptions {\n        (boolean or MediaTrackConstraints) video = true;\n        (boolean or MediaTrackConstraints) audio = false;\n};\n",
+        count: 1,
+    },
+    Edit {
+        file: "codegen/Bindings.conf",
+        old: "'MediaDevices': {\n    'realm': ['GetUserMedia'],\n",
+        new: "'MediaDevices': {\n    'realm': ['GetUserMedia', 'GetDisplayMedia'],\n",
+        count: 1,
+    },
+    Edit {
+        file: "webidls/RTCPeerConnection.webidl",
+        old: "    undefined addStream (MediaStream stream);\n",
+        new: "    undefined addStream (MediaStream stream);\n    // __obsos__: без RTCRtpSender (в Servo 0.8 его нет) — как addStream.\n    undefined addTrack (MediaStreamTrack track, optional MediaStream stream);\n",
+        count: 1,
+    },
     Edit {
         file: "webidls/MediaStreamTrack.webidl",
         old: "    readonly        attribute DOMString id;\n",

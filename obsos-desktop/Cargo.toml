@@ -14,6 +14,10 @@ path = "src/main.rs"
 # Видео и звук (`<video>`, `<audio>`) через GStreamer — нужен его SDK при
 # сборке и DLL рядом с программой (README).
 video = ["servo/media-gstreamer"]
+# Звонки без GStreamer: микрофон и динамики (cpal), показ экрана (xcap),
+# WebRTC/Opus/H.264 — obsos-media. С `video` вместе не включать: свой
+# бэкенд заменяет GStreamer целиком (плеер файлов — следующий этап).
+native-media = ["dep:cpal", "dep:xcap"]
 
 [dependencies]
 obsos-core = { path = "../obsos-core" }
@@ -27,6 +31,8 @@ softbuffer = "0.4"
 arboard = { version = "3", default-features = false }
 # Значок окна из assets/icons.
 png = "0.18"
+cpal = { version = "0.18", optional = true }
+xcap = { version = "0.9", optional = true }
 # Смещение местного времени для дат в истории.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Окна выбора файла: на Windows — системные (COM), на Linux — портал xdg

@@ -1,0 +1,48 @@
+[package]
+name = "obsos-media"
+description = "OBSOS: звонки WebRTC, микрофон, звук и показ экрана без GStreamer (str0m + Opus + H.264) — бэкенд servo-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+default = []
+# Бэкенд servo-media (`install`): без этой возможности крейт — только ядро
+# (устройства, кодеки, соединение), его можно проверять без Servo.
+servo = [
+    "dep:servo-media",
+    "dep:servo-media-audio",
+    "dep:servo-media-player",
+    "dep:servo-media-streams",
+    "dep:servo-media-traits",
+    "dep:servo-media-webrtc",
+    "dep:servo-media-dummy",
+    "dep:servo-base",
+]
+
+[dependencies]
+log.workspace = true
+# WebRTC в стиле sans-IO: ICE, DTLS, SRTP, SCTP (каналы данных), SDP. Крипто —
+# aws-lc-rs, он уже в сборке (rustls) и собран под FossAi.
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+# Opus на чистом Rust (совместим с libopus бит в бит по заявлению авторов).
+opus-rs = "0.1.42"
+# H.264 (Constrained Baseline) — OpenH264 из исходников (C++).
+openh264 = { version = "0.9", default-features = false, features = ["source"] }
+
+servo-media = { version = "=0.8.0", optional = true }
+servo-media-audio = { version = "=0.8.0", optional = true }
+servo-media-player = { version = "=0.8.0", optional = true }
+servo-media-streams = { version = "=0.8.0", optional = true }
+servo-media-traits = { version = "=0.8.0", optional = true }
+servo-media-webrtc = { version = "=0.8.0", optional = true }
+servo-media-dummy = { version = "=0.8.0", optional = true }
+servo-base = { version = "=0.8.0", optional = true }
+
+[[example]]
+name = "loopback"
+path = "examples/loopback.rs"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("freeos"))'] }

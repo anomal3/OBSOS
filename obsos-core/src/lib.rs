@@ -32,3 +32,5 @@ pub mod window;
 mod windows;
 
 pub use app::run;
+/// Звонки и захват без GStreamer (контракт устройств — `media::devices`).
+pub use obsos_media as media;

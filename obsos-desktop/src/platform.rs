@@ -125,6 +125,11 @@ impl Platform for Desktop {
         cfg!(feature = "video")
     }
 
+    #[cfg(feature = "native-media")]
+    fn media_devices(&self) -> Option<std::sync::Arc<dyn obsos_core::media::MediaDevices>> {
+        Some(std::sync::Arc::new(crate::media::DesktopMedia))
+    }
+
     fn notice_path(&self) -> String {
         // Рядом с программой (раздача), иначе — из исходников.
         let near = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("NOTICE.md")));

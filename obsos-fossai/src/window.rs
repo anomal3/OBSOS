@@ -370,6 +370,11 @@ pub struct FossAi;
 const OBSOS: &str = "/opt/obsos/bin/obsos";
 
 impl Platform for FossAi {
+    /// Звонки без GStreamer: звук и экран FossAi (media.rs).
+    fn media_devices(&self) -> Option<std::sync::Arc<dyn obsos_core::media::MediaDevices>> {
+        Some(std::sync::Arc::new(crate::media::FossAiMedia))
+    }
+
     fn clipboard_set(&self, text: &str) {
         clipboard_set(text)
     }

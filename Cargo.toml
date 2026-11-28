@@ -5,6 +5,7 @@ members = [
     "obsos-desktop",
     "obsos-fossai",
     "crates/browser-sync",
+    "crates/obsos-media",
 ]
 # obsos-fossai собирается только под `<арх>-unknown-freeos` (сборщик FossAi,
 # см. README); обычный `cargo build` на Windows/Linux — настольный OBSOS.
@@ -42,6 +43,7 @@ servo-paint = "=0.8.0"
 # Переключатели Stylo, которых нет в настройках Servo (маски CSS).
 stylo_static_prefs = "=0.23.0"
 browser-sync = { path = "crates/browser-sync", features = ["std"] }
+obsos-media = { path = "crates/obsos-media" }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws-lc-rs", "logging"] }
 webpki-roots = "1"
 http = "1"

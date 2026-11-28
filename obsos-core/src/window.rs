@@ -261,6 +261,12 @@ pub trait Platform: Send + Sync {
     fn webrtc_available(&self) -> bool {
         false
     }
+    /// Микрофон, динамики и экраны для звонков без GStreamer (obsos-media,
+    /// docs/WEBRTC-FREEOS.md). `Some` — OBSOS ставит свой бэкенд servo-media
+    /// (WebRTC на str0m, Opus, H.264, показ экрана) вместо GStreamer.
+    fn media_devices(&self) -> Option<std::sync::Arc<dyn obsos_media::MediaDevices>> {
+        None
+    }
     fn open_in_chromium(&self, url: &str) -> Result<i64, String>;
     /// «Сохранить как»: папка, предложенное имя.
     fn save_dialog(&self, owner: &Window, title: &str, dir: &str, name: &str) -> Result<FileDialog, String>;
