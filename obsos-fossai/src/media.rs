@@ -98,7 +98,14 @@ impl MediaDevices for FossAiMedia {
     }
 
     fn open_microphone(&self, _device: Option<&str>, _sink: MicSink) -> Result<Guard, String> {
-        // TODO(FossAi): вход HDA для своих программ (в работе у ядра).
+        // TODO(FossAi, 28.11): у ядра вход HDA уже есть в работе (hda::capture_start /
+        // capture_read / capture_stop, сценарий hda-mic), но наружу он выведен
+        // только Linux-слою (`hw:0,1`, 48 кГц, 16 бит, стерео) и команде `mic`;
+        // нативного вызова для своих программ нет. Когда появится (например,
+        // операции SYS_SOUND «начать запись / прочитать / остановить»): поток
+        // читает i16 стерео 48 кГц, `downmix` → f32 моно, куски по CHUNK → `sink`,
+        // страж останавливает запись. До тех пор getUserMedia на FossAi
+        // работает только с OBSOS_MEDIA_TEST_TONE (`--env`).
         Err(String::from("микрофон на FossAi ещё не подключён"))
     }
 

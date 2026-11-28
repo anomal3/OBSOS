@@ -3,6 +3,12 @@
 //! данных A→B «ping», B→A «pong». Успех — код 0 и строка `LOOPBACK OK`.
 //!
 //!     cargo run -p obsos-media --example loopback --release
+//!
+//! Через TURN: `OBSOS_LOOPBACK_TURN=host:port` и учётные данные - либо
+//! `OBSOS_LOOPBACK_TURN_SECRET=<секрет>` (REST, как coturn `use-auth-secret` у
+//! Rupor: логин «срок:obsos», пароль base64(HMAC-SHA1(секрет, логин))), либо
+//! `OBSOS_LOOPBACK_TURN_USER` / `OBSOS_LOOPBACK_TURN_PASS`; только relay-
+//! кандидаты (как iceTransportPolicy 'relay').
 
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -78,10 +84,46 @@ fn wait<T>(rx: &mpsc::Receiver<T>) -> T {
     rx.recv_timeout(Duration::from_secs(10)).expect("timeout")
 }
 
+fn base64(data: &[u8]) -> String {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for c in data.chunks(3) {
+        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(T[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+fn escape(text: &str) -> String {
+    text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// Настройка соединений: без TURN - только host-кандидаты.
+fn config() -> PeerConfig {
+    let Ok(server) = std::env::var("OBSOS_LOOPBACK_TURN") else { return PeerConfig::default() };
+    let (user, pass) = if let Ok(secret) = std::env::var("OBSOS_LOOPBACK_TURN_SECRET") {
+        let expiry = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 3600;
+        let user = format!("{expiry}:obsos");
+        let pass = base64(&obsos_media::turn::hmac_sha1(secret.as_bytes(), user.as_bytes()));
+        (user, pass)
+    } else {
+        (std::env::var("OBSOS_LOOPBACK_TURN_USER").unwrap_or_default(), std::env::var("OBSOS_LOOPBACK_TURN_PASS").unwrap_or_default())
+    };
+    println!("TURN {server}, relay only");
+    PeerConfig::parse(&format!("turn://{}:{}@{server}?transport=udp\nrelay", escape(&user), escape(&pass)))
+}
+
 fn main() {
     let (tx, rx) = mpsc::channel();
-    let a = Peer::new(PeerConfig::default(), sink('A', tx.clone())).unwrap();
-    let b = Peer::new(PeerConfig::default(), sink('B', tx.clone())).unwrap();
+    let relay = std::env::var_os("OBSOS_LOOPBACK_TURN").is_some();
+    let a = Peer::new(config(), sink('A', tx.clone())).unwrap();
+    let b = Peer::new(config(), sink('B', tx.clone())).unwrap();
 
     let a_audio = Hub::new(Kind::Audio, Origin::Other, "a-sine");
     let a_video = Hub::new(Kind::Video, Origin::Camera, "a-pattern");
@@ -129,6 +171,10 @@ fn main() {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(Msg::Candidate(side, c)) => {
                 println!("{side} candidate {c}");
+                if relay && !c.contains("typ relay") {
+                    println!("LOOPBACK FAILED: non-relay candidate with relay only");
+                    std::process::exit(1);
+                }
                 if side == 'A' { b.add_remote_candidate(c) } else { a.add_remote_candidate(c) }
             },
             Ok(Msg::Track(side, h)) => {
@@ -192,6 +238,9 @@ fn main() {
         }
     }
     ok &= tracks.iter().filter(|t| t.0 == 'B').count() >= 2 && tracks.iter().any(|t| t.0 == 'A');
+    if relay {
+        println!("(all candidates were relay: media went through the TURN server)");
+    }
     a.close();
     b.close();
     if ok {

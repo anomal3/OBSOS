@@ -31,12 +31,18 @@ function report(final) {
   document.title = (ok ? "WEBRTC OK" : (final ? "WEBRTC FAIL" : "WEBRTC ...")) + " " + JSON.stringify(state);
   return ok;
 }
+// `?relay&turn=host:port&u=логин&p=пароль` (run-relay.ps1): только TURN.
+const query = new URLSearchParams(location.search);
+function rtcConfig() {
+  if (!query.has("relay")) return { iceServers: [] };
+  return { iceServers: [{ urls: "turn:" + query.get("turn"), username: query.get("u"), credential: query.get("p") }], iceTransportPolicy: "relay" };
+}
 let pcA, pcB;
 async function run(withScreen) {
   state.wantVideo = withScreen;
   try {
-    pcA = new RTCPeerConnection({ iceServers: [] });
-    pcB = new RTCPeerConnection({ iceServers: [] });
+    pcA = new RTCPeerConnection(rtcConfig());
+    pcB = new RTCPeerConnection(rtcConfig());
     for (const [name, pc, other] of [["A", pcA, () => pcB], ["B", pcB, () => pcA]]) {
       pc.onicecandidate = e => { if (e.candidate) { log(name, "candidate", e.candidate.candidate); other().addIceCandidate(e.candidate); } };
       pc.oniceconnectionstatechange = () => log(name, "ice", pc.iceConnectionState);
@@ -97,7 +103,7 @@ async function run(withScreen) {
 document.getElementById("start").onclick = () => run(true);
 document.getElementById("mic").onclick = () => run(false);
 document.getElementById("stop").onclick = () => { pcA && pcA.close(); pcB && pcB.close(); log("closed"); };
-const mode = location.hash.slice(1) || location.search.slice(1);
-if (mode === "auto") run(true);
+const mode = location.hash.slice(1) || location.search.slice(1).split("&")[0];
+if (mode === "auto" || mode === "relay") run(true);
 if (mode === "automic") run(false);
 </script>

@@ -28,6 +28,7 @@ use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig}
 use crate::codec::{H264Decoder, H264Encoder, OpusDecoder, OpusEncoder, VideoParams};
 use crate::devices::CHUNK;
 use crate::hub::{Frame, Hub, Kind, Origin, VideoImage};
+use crate::turn::{Turn, TurnEvent, TurnServer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SdpKind {
@@ -294,6 +295,26 @@ struct Io {
     channel_ids: HashMap<ChannelId, usize>,
     queued_channels: Vec<(usize, ChannelConfig)>,
     next_remote_channel: usize,
+    /// Серверы TURN (relay-кандидаты) и срок, до которого их ждёт сбор кандидатов.
+    turns: Vec<Turn>,
+    turn_deadline: Option<Instant>,
+    /// Счётчики RTP для журнала (`OBSOS_MEDIA_STATS=1`, первые пакеты - всегда).
+    stats: RtpStats,
+}
+
+#[derive(Default)]
+struct RtpStats {
+    audio_out: u64,
+    video_out: u64,
+    audio_in: u64,
+    video_in: u64,
+    seen: Vec<Mid>,
+    last: Option<Instant>,
+}
+
+fn stats_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("OBSOS_MEDIA_STATS").is_some())
 }
 
 impl Io {
@@ -332,9 +353,17 @@ impl Io {
                 Err(e) => log::warn!("obsos-media: host candidate {host}: {e:?}"),
             }
         }
-        if !config.turn.is_empty() {
-            // TURN — следующий этап (docs/WEBRTC-FREEOS.md).
-            log::warn!("obsos-media: TURN servers are not supported yet ({} ignored)", config.turn.len());
+        // TURN (turn.rs): адрес сервера - сразу, выделение - после старта.
+        let mut turns = Vec::new();
+        for line in config.turn.iter().take(2) {
+            match TurnServer::parse(line) {
+                Ok(server) => match server.resolve() {
+                    Some(addr) if addr.is_ipv4() => turns.push(Turn::new(addr, &server)),
+                    _ => log::warn!("obsos-media: {server:?}: no IPv4 address"),
+                },
+                // Строка не печатается: в ней пароль.
+                Err(e) => log::warn!("obsos-media: TURN server skipped: {e}"),
+            }
         }
         socket.set_read_timeout(Some(Duration::from_millis(50))).map_err(|e| e.to_string())?;
         let mut io = Io {
@@ -368,8 +397,12 @@ impl Io {
             channel_ids: HashMap::new(),
             queued_channels: Vec::new(),
             next_remote_channel: 1 << 20,
+            turns,
+            turn_deadline: None,
+            stats: RtpStats::default(),
         };
         io.start_stun();
+        io.start_turn();
         Ok(io)
     }
 
@@ -397,12 +430,18 @@ impl Io {
                 },
             };
             self.check_stun_deadline();
+            self.turn_tick();
+            self.log_stats();
             let now = Instant::now();
             let wait = timeout.saturating_duration_since(now).clamp(Duration::from_millis(1), Duration::from_millis(100));
             let _ = self.socket.set_read_timeout(Some(wait));
             match self.socket.recv_from(&mut buf) {
                 Ok((n, source)) => {
                     if source == self.waker_addr {
+                        continue;
+                    }
+                    if let Some(i) = self.turns.iter().position(|t| t.server() == source) {
+                        self.turn_input(i, &buf[..n]);
                         continue;
                     }
                     if self.stun_response(&buf[..n], source) {
@@ -441,7 +480,10 @@ impl Io {
             match self.rtc.poll_output() {
                 Ok(Output::Timeout(t)) => return Some(t),
                 Ok(Output::Transmit(t)) => {
-                    if let Err(e) = self.socket.send_to(&t.contents, t.destination) {
+                    if let Some(i) = self.turns.iter().position(|x| x.relay() == Some(t.source)) {
+                        self.turns[i].send_to(Instant::now(), t.destination, &t.contents);
+                        self.turn_flush(i);
+                    } else if let Err(e) = self.socket.send_to(&t.contents, t.destination) {
                         log::debug!("obsos-media: udp send {}: {e}", t.destination);
                     }
                 },
@@ -483,10 +525,19 @@ impl Io {
                     self.bind_local();
                 }
             },
+            Event::Connected => println!("obsos-media: connected (DTLS and SRTP up)"),
             Event::MediaData(d) => {
                 let mid = d.mid;
                 let mut want_pli = false;
                 if let Some(track) = self.remote.get_mut(&mid) {
+                    match track.kind {
+                        Kind::Audio => self.stats.audio_in += 1,
+                        Kind::Video => self.stats.video_in += 1,
+                    }
+                    if !self.stats.seen.contains(&mid) {
+                        self.stats.seen.push(mid);
+                        println!("obsos-media: first {:?} packet received on mid {mid}", track.kind);
+                    }
                     if track.tx.send((d.data.clone(), d.contiguous)).is_err() {
                         track.hub.stop();
                     }
@@ -551,6 +602,7 @@ impl Io {
     fn set_ice(&mut self, state: IceState) {
         if self.ice != state {
             self.ice = state;
+            println!("obsos-media: ice {state:?}");
             self.emit(PeerEvent::Ice(state));
         }
     }
@@ -639,8 +691,12 @@ impl Io {
             },
         };
         let Some(w) = self.rtc.writer(enc.mid) else { return };
-        if let Err(e) = w.write(pt, enc.wallclock, enc.time, enc.data) {
-            log::debug!("obsos-media: write {}: {e:?}", enc.mid);
+        match w.write(pt, enc.wallclock, enc.time, enc.data) {
+            Ok(()) => match enc.kind {
+                Kind::Audio => self.stats.audio_out += 1,
+                Kind::Video => self.stats.video_out += 1,
+            },
+            Err(e) => log::debug!("obsos-media: write {}: {e:?}", enc.mid),
         }
     }
 
@@ -830,7 +886,7 @@ impl Io {
         for c in std::mem::take(&mut self.candidates) {
             self.emit(PeerEvent::LocalCandidate { mline: 0, candidate: c });
         }
-        if self.stun.is_empty() && self.gathering != Gathering::Complete {
+        if self.stun.is_empty() && !self.turn_pending() && self.gathering != Gathering::Complete {
             self.gathering = Gathering::Complete;
             self.emit(PeerEvent::Gathering(Gathering::Complete));
         }
@@ -904,7 +960,7 @@ impl Io {
 
     fn stun_done(&mut self) {
         self.stun_deadline = None;
-        if self.local_set && self.gathering != Gathering::Complete {
+        if self.local_set && self.stun.is_empty() && !self.turn_pending() && self.gathering != Gathering::Complete {
             self.gathering = Gathering::Complete;
             self.emit(PeerEvent::Gathering(Gathering::Complete));
         }
@@ -913,11 +969,118 @@ impl Io {
     fn shutdown(&mut self) {
         self.shared.closed.store(true, Ordering::Relaxed);
         self.rtc.disconnect();
+        for i in 0..self.turns.len() {
+            self.turns[i].close();
+            self.turn_flush(i);
+        }
         for t in self.remote.values() {
             t.hub.stop();
         }
         self.set_signaling(Signaling::Closed);
         self.set_ice(IceState::Closed);
+    }
+
+    // --- TURN: relay-кандидаты (turn.rs) ---------------------------------
+
+    fn start_turn(&mut self) {
+        if self.turns.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        for i in 0..self.turns.len() {
+            log::info!("obsos-media: TURN allocate at {}", self.turns[i].server());
+            self.turns[i].start(now);
+            self.turn_flush(i);
+        }
+        // Сбор кандидатов не ждёт сервер дольше 5 с (как STUN - 2 с).
+        self.turn_deadline = Some(now + Duration::from_secs(5));
+    }
+
+    fn turn_pending(&self) -> bool {
+        self.turn_deadline.is_some_and(|d| Instant::now() < d) && self.turns.iter().any(Turn::pending)
+    }
+
+    fn turn_flush(&mut self, i: usize) {
+        let server = self.turns[i].server();
+        for d in self.turns[i].take_out() {
+            if let Err(e) = self.socket.send_to(&d, server) {
+                log::debug!("obsos-media: TURN send {server}: {e}");
+            }
+        }
+    }
+
+    fn turn_input(&mut self, i: usize, buf: &[u8]) {
+        let now = Instant::now();
+        if let Some((peer, range)) = self.turns[i].handle(now, buf) {
+            if let (Some(relay), Ok(contents)) = (self.turns[i].relay(), (&buf[range]).try_into()) {
+                let input = Input::Receive(now, Receive { proto: Protocol::Udp, source: peer, destination: relay, contents });
+                if self.rtc.accepts(&input) {
+                    if let Err(e) = self.rtc.handle_input(input) {
+                        log::warn!("obsos-media: rtc input (relay): {e:?}");
+                    }
+                }
+            }
+        }
+        self.turn_events(i);
+        self.turn_flush(i);
+    }
+
+    fn turn_tick(&mut self) {
+        let now = Instant::now();
+        for i in 0..self.turns.len() {
+            self.turns[i].poll(now);
+            self.turn_events(i);
+            self.turn_flush(i);
+        }
+        if self.turn_deadline.is_some_and(|d| now >= d) {
+            self.turn_deadline = None;
+            self.stun_done();
+        }
+    }
+
+    fn turn_events(&mut self, i: usize) {
+        let server = self.turns[i].server();
+        for ev in self.turns[i].take_events() {
+            match ev {
+                TurnEvent::Allocated { relay, mapped } => {
+                    println!("obsos-media: TURN {server}: relay {relay}");
+                    match Candidate::relayed(relay, self.host, "udp") {
+                        Ok(c) => self.add_candidate(c),
+                        Err(e) => log::warn!("obsos-media: relay candidate {relay}: {e:?}"),
+                    }
+                    // Свой внешний адрес - заодно (если STUN не дал).
+                    if let Some(mapped) = mapped.filter(|m| *m != self.host && !self.config.relay_only) {
+                        if let Ok(c) = Candidate::server_reflexive(mapped, self.host, "udp") {
+                            self.add_candidate(c);
+                        }
+                    }
+                },
+                TurnEvent::Failed(why) => println!("obsos-media: TURN {server}: {why}"),
+            }
+            if self.stun.is_empty() && !self.turn_pending() {
+                self.stun_done();
+            }
+        }
+    }
+
+    fn log_stats(&mut self) {
+        if !stats_on() {
+            return;
+        }
+        let now = Instant::now();
+        if self.stats.last.is_some_and(|t| now.duration_since(t) < Duration::from_secs(5)) {
+            return;
+        }
+        self.stats.last = Some(now);
+        if !self.shared.connected.load(Ordering::Relaxed) && self.stats.audio_in + self.stats.audio_out == 0 {
+            return;
+        }
+        let s = &self.stats;
+        let relayed: (u64, u64) = self.turns.iter().map(|t| t.stats()).fold((0, 0), |a, t| (a.0 + t.sent, a.1 + t.received));
+        println!(
+            "obsos-media: rtp sent audio {} video {}, received audio {} video {}, via TURN sent {} received {}",
+            s.audio_out, s.video_out, s.audio_in, s.video_in, relayed.0, relayed.1
+        );
     }
 }
 
@@ -1042,12 +1205,19 @@ fn spawn_decoder(kind: Kind, hub: Arc<Hub>) -> Sender<(Arc<[u8]>, bool)> {
                 Ok(d) => d,
                 Err(e) => return log::warn!("obsos-media: h264 decoder: {e}"),
             };
+            let mut first = true;
             while let Ok((data, _)) = rx.recv() {
                 if hub.is_ended() {
                     break;
                 }
                 match dec.decode(&data) {
-                    Ok(Some(img)) => hub.publish(Frame::Video(Arc::new(img))),
+                    Ok(Some(img)) => {
+                        if first {
+                            first = false;
+                            println!("obsos-media: first video frame decoded {}x{}", img.width, img.height);
+                        }
+                        hub.publish(Frame::Video(Arc::new(img)));
+                    },
                     Ok(None) => {},
                     Err(e) => log::debug!("obsos-media: h264 decode: {e}"),
                 }

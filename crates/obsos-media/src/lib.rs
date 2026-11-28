@@ -6,6 +6,7 @@
 //! * `mixer` — общий вывод звука;
 //! * `codec` — Opus (opus-rs) и H.264 (OpenH264);
 //! * `rtc` — соединение WebRTC на str0m;
+//! * `turn` — клиент TURN (relay-кандидаты) поверх сокета соединения;
 //! * `backend` (возможность `servo`) — бэкенд servo-media: `install`.
 //!
 //! Решения и план — docs/WEBRTC-FREEOS.md.
@@ -17,6 +18,7 @@ pub mod dsp;
 pub mod hub;
 pub mod mixer;
 pub mod rtc;
+pub mod turn;
 
 #[cfg(feature = "servo")]
 mod backend;

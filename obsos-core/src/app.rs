@@ -1,6 +1,6 @@
 //! Главный цикл OBSOS: окно платформы (`crate::window`), Servo, оболочка.
 //!
-//! `obsos [--profile <имя>] [--sync-folder <папка>] [--private] [адрес]`
+//! `obsos [--profile <имя>] [--sync-folder <папка>] [--private] [--env OBSOS_X=…] [адрес]`
 //!
 //! Окно даёт платформа (стол FossAi, winit на Windows/Linux), страницу рисует swgl (программный OpenGL, `swgl_ctx`),
 //! оболочку — egui прямо в пиксели окна (`ui.rs`). Вкладки — `WebView`
@@ -606,6 +606,17 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
             // Порт — необязательный: адресом он не считается.
             if args.peek().is_some_and(|a| a.parse::<u16>().is_ok()) {
                 args.next();
+            }
+        } else if arg == "--env" {
+            // `--env OBSOS_ИМЯ=значение`: переменная для проверок там, где
+            // окружения программам не передают (FossAi): OBSOS_MEDIA_TEST_TONE,
+            // OBSOS_MEDIA_AUTOALLOW, OBSOS_MEDIA_STATS. Только OBSOS_*.
+            if let Some((name, value)) = args.next().and_then(|p| p.split_once('=').map(|(n, v)| (n.to_string(), v.to_string()))) {
+                if name.starts_with("OBSOS_") {
+                    println!("browser: env {name}");
+                    // SAFETY (edition 2021: безопасно): до запуска потоков Servo.
+                    std::env::set_var(name, value);
+                }
             }
         } else if arg == "--profile" {
             profile_name = args.next().unwrap_or_default();
