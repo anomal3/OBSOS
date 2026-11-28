@@ -19,6 +19,18 @@
 - [ ] Эхоподавления нет; выбор микрофона и динамиков из настроек сайта
   (`deviceId`, `setSinkId`) не учитывается; `getStats` пустой.
 
+## Звонки без GStreamer (obsos-media, ветка feat/freeos-webrtc)
+
+Свой бэкенд servo-media: WebRTC на str0m, Opus, H.264, показ экрана —
+docs/WEBRTC-FREEOS.md. На Windows (`--features native-media`) звонок между
+двумя соединениями на странице проходит со звуком и экраном.
+
+- [ ] TURN (Rupor ходит через coturn) — без него только прямая/srflx связь.
+- [ ] Живой голос не проверен: на этом ПК оба входа молчат (в Realtek ничего
+  не включено, Oculus — виртуальный). Проверить с гарнитурой; `OBSOS_MIC`.
+- [ ] FossAi: микрофон (ждёт вход HDA ядра), сборка и сценарий в QEMU.
+- [ ] Камера, `deviceId`/`setSinkId`, `getStats`, `replaceTrack`, выбор монитора.
+
 ## Прочее
 
 - [ ] WebGL: нет расширения `EXT_color_buffer_float`.

@@ -37,6 +37,8 @@ Servo берётся с crates.io (`servo = "=0.8.0"`, та же версия и
 | servo-paint | очистка кэша WebRender без `DepthFunc(ALWAYS)`, без дизеринга — только когда рисует swgl (по имени рендерера); с видеокартой — как в Servo | везде |
 | servo-storage | SQLite без WAL (нет общей памяти `-shm`): localStorage/IndexedDB | FossAi |
 | servo-fonts, servo-fonts-traits | FreeType и свой список шрифтов (`fonts/font_list.rs`) | FossAi |
+| servo-media-streams | `display::create_display_stream` — точка, через которую servo-script просит у бэкенда OBSOS (obsos-media) дорожку экрана | везде |
+| servo-script-bindings, servo-script | `navigator.mediaDevices.getDisplayMedia()` (показ экрана; разрешение — как у камеры) и `RTCPeerConnection.addTrack(track, stream)` без `RTCRtpSender` (docs/WEBRTC-FREEOS.md) | везде |
 | gaol | пустой крейт (песочница нужна только `multiprocess`) | везде (не используется) |
 | egui_software_backend | холст обновляется, когда фигура исчезла (`third_party/`) | везде |
 
