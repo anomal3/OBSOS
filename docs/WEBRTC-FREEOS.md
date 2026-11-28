@@ -87,7 +87,13 @@ GStreamer):
   тишину (в Realtek ничего не включено) — живой голос не проверен.
 * obsos-fossai: `media.rs` — динамики через `SYS_SOUND` (i16 стерео 48 кГц,
   запись ждёт карту), экран через `SYS_SCREENCAP` (CAP_INFO/START/GRAB/STOP,
-  с указателем). Проверка сборки под `x86_64-unknown-freeos` — см. ниже.
+  с указателем).
+* **Сборка под FossAi проходит** (fossai-builder, снимок ветки в
+  `build\obsos-src-webrtc`, вывод — `build\obsos-webrtc-out\servo-browser-x86_64`,
+  общий `build\linux` не трогался): getrandom 0.3.4 «как vita» (FossAi
+  ac4fa0d, build-servoprobe.sh), openh264-sys2 через xtask (ОС freeos как
+  linux, env newlib, ветка Fuchsia в WelsThreadLib.cpp, `usleep` → `nanosleep`).
+  Без nasm OpenH264 собран без ассемблера (медленнее; nasm в образ — потом).
 
 Переменные для проверок: `OBSOS_MEDIA_AUTOALLOW=<origin>` (разрешение без
 вопроса одному сайту), `OBSOS_MEDIA_STATS=1` (пики раз в 5 с),
@@ -102,9 +108,11 @@ GStreamer):
    только при прямой/srflx-связности.
 2. **Микрофон FossAi** — когда у ядра будет вход HDA для своих программ
    (сейчас делается; в слое Linux это `hw:0,1`, 48 кГц/16 бит/стерео).
-3. **Сборка и QEMU под FossAi**: `cargo check` → полная сборка
-   `build-servoprobe.sh` из снимка ветки → сценарий: страница с
-   `getDisplayMedia` + loopback, снимок `<video>`.
+3. **QEMU под FossAi** (сборка уже есть): положить
+   `servo-browser-x86_64` в пакет OBSOS образа (через замок xt.ps1, образ —
+   только по слову Романа), сценарий: tools/webrtc-test/index.html?auto из
+   локального сервера, `OBSOS_MEDIA_AUTOALLOW`, снимок `<video>` и журнал
+   `obsos-media: speaker peak` с `OBSOS_MEDIA_TEST_TONE`.
 4. Камера (`create_videoinput_stream` → None), `deviceId`/`setSinkId`,
    `getStats`, эхоподавление, `replaceTrack`, несколько мониторов на выбор
    (сейчас главный), окно выбора экрана в оболочке.

@@ -512,6 +512,11 @@ const OPENH264_EDITS: &[Edit] = &[Edit {
     old: "#if !defined(__ANDROID__) && !defined(__Fuchsia__)\n",
     new: "#if !defined(__ANDROID__) && !defined(__Fuchsia__) && !defined(__freeos__) /* __obsos__ */\n",
     count: 1,
+}, Edit {
+    file: "upstream/codec/common/src/WelsThreadLib.cpp",
+    old: "#ifdef ANDROID_NDK\n#include <cpu-features.h>\n",
+    new: "#if defined(__freeos__) /* __obsos__: в libc FossAi нет usleep */\n#include <time.h>\nstatic inline int wels_freeos_usleep (unsigned long us) {\n  struct timespec ts = { (time_t) (us / 1000000), (long) ((us % 1000000) * 1000) };\n  return nanosleep (&ts, 0);\n}\n#define usleep wels_freeos_usleep\n#endif\n#ifdef ANDROID_NDK\n#include <cpu-features.h>\n",
+    count: 1,
 }];
 
 const CRATES: &[Krate] = &[
