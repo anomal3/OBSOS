@@ -121,21 +121,30 @@ New без единой проверки. Теперь сокет читает �
 поток соединения ждёт на канале (`recv_timeout`), время — каждый оборот;
 кандидаты, пришедшие раньше удалённого описания, копятся до него.
 
-### Микрофон FossAi
+### Микрофон FossAi (этап 3, 28.11)
 
-Вход HDA в ядре есть (FossAi bb90997: `hda::capture_*`, сценарий `hda-mic`),
-но наружу выведен только Linux-слою (`pcmC0D1c` = `hw:0,1`, 48 кГц, S16,
-стерео) и команде `mic`. Нативного вызова для своих программ нет — в
-`obsos-fossai/src/media.rs` заглушка с TODO (как подключить, когда вызов
-появится: i16 стерео → `downmix` → f32 моно кусками по CHUNK). На FossAi
-`getUserMedia` пока работает только с `--env OBSOS_MEDIA_TEST_TONE=<Гц>`.
+Ядро FossAi (коммит «SOUND_MIC_*» в FossAi): у `SYS_SOUND` действия
+`SOUND_MIC_OPEN` (ответ — номер открытия), `SOUND_MIC_READ` (аргумент —
+`SoundMic {buf, len, handle}`, кадры S16 LE стерео 48 кГц, ждёт первый кадр
+до ~20 мс), `SOUND_MIC_CLOSE(handle)`, `SOUND_MIC_INFO` (имя входа: «Mic in,
+rear pink jack»). Это тот же вход HDA, что `hw:0,1` в Linux-слое; у каждого
+открытия свой курсор (две вкладки одного OBSOS не отнимают кадры друг у
+друга), открытия программы закрываются вместе с ней.
 
-Переменные для проверок: `OBSOS_MEDIA_AUTOALLOW=<origin>` (разрешение без
-вопроса одному сайту; у `file://` origin — `null`), `OBSOS_MEDIA_STATS=1`
-(пики и счётчики RTP/UDP/TURN раз в 5 с), `OBSOS_MEDIA_TEST_TONE=<Гц>` (синус
-вместо микрофона). Журнал соединения всегда: адрес и ufrag, удалённые
-кандидаты, смена ICE, «DTLS and SRTP up», первый пакет по каждой mid, первый
-декодированный кадр.
+`obsos-fossai/src/media.rs`: `microphones()` — один вход с именем из
+`SOUND_MIC_INFO`; `open_microphone` открывает вход, поток `obsos-mic` читает
+по 20 мс, i16 стерео → `downmix` → f32 моно → `sink`, страж закрывает
+открытие. Журнал: `browser: microphone <имя>: SYS_SOUND handle N`,
+`browser: microphone: first N frames read`, `browser: microphone closed after
+N frames`. `OBSOS_MEDIA_TEST_TONE` по-прежнему подменяет микрофон синусом.
+
+QEMU (сценарий `obsos-webrtc`, кодек `hda-micro` на `-audiodev none` — вход
+молчит): оба собеседника открыли вход (handle 0 и 1, «capture started: Mic
+in»), кадры читаются, `obsos-media: microphone peak 0.000` раз в 5 с, Opus
+~45 пакетов/с в обе стороны, экран 1280×720, `RESULT OK`.
+
+На железе проверить: настоящий микрофон (Realtek ALC897/ALC1220 и т. п.) —
+пик в `OBSOS_MEDIA_STATS=1` больше нуля, голос слышен у собеседника (Rupor).
 
 ## TURN (crates/obsos-media/src/turn.rs)
 
@@ -166,7 +175,7 @@ TURN не говорит. Свой клиент поверх того же UDP-�
    web.pynop.online, звонок с ПК; на Windows проверить звонок Rupor ↔ Chrome
    с настоящим coturn (секрет — только на сервере, страница получает
    временную учётку).
-2. **Микрофон FossAi** — нативный вызов захвата в ядре (см. выше).
+2. ~~Микрофон FossAi~~ — сделано 28.11 (`SOUND_MIC_*`, см. выше); проверить на железе.
 3. Видео на FossAi медленное (~7 к/с 1280×720): nasm в fossai-builder для
    OpenH264, меньший размер/частота для показа экрана.
 4. `turns:`/TCP для сетей, где UDP закрыт.

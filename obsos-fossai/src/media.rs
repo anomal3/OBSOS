@@ -1,7 +1,7 @@
 //! Звонки на FossAi (obsos-media): вывод звука — `SYS_SOUND`, показ экрана —
 //! `SYS_SCREENCAP` (те же вызовы, что у `/bin/screenrec`, user-abi в
-//! репозитории FossAi). Микрофон — когда у ядра появится вход HDA для своих
-//! программ (сейчас его делают; docs/WEBRTC-FREEOS.md).
+//! репозитории FossAi), микрофон — `SYS_SOUND` `SOUND_MIC_*` (вход HDA, у
+//! каждого открытия свой курсор; FossAi 28.11, `/bin/miccheck`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,11 +10,23 @@ use std::thread;
 use obsos_core::media::devices::{
     CHUNK, DeviceInfo, Guard, MediaDevices, MicSink, ScreenFrame, ScreenGrabber, ScreenInfo, SpeakerSource,
 };
-use obsos_core::media::dsp::f32_to_i16;
+use obsos_core::media::dsp::{downmix, f32_to_i16, i16_to_f32};
 
 // user-abi FossAi.
 const SYS_SOUND: usize = 82;
 const SOUND_WRITE: usize = 1;
+const SOUND_MIC_OPEN: usize = 4;
+const SOUND_MIC_READ: usize = 5;
+const SOUND_MIC_CLOSE: usize = 6;
+const SOUND_MIC_INFO: usize = 7;
+
+/// user-abi `SoundMic` (аргумент `SOUND_MIC_READ`).
+#[repr(C)]
+struct SoundMic {
+    buf: u64,
+    len: u32,
+    handle: u32,
+}
 const SYS_SCREENCAP: usize = 95;
 const CAP_INFO: usize = 0;
 const CAP_START: usize = 1;
@@ -72,6 +84,17 @@ fn cap_info() -> Result<CapInfo, String> {
     Ok(info)
 }
 
+/// Имя входа микрофона (`SOUND_MIC_INFO`); `None` — входа нет.
+fn mic_name() -> Option<String> {
+    let mut buf = [0u8; 128];
+    // SAFETY: буфер на стеке, ядро пишет не больше его длины.
+    let len = unsafe { syscall3(SYS_SOUND, SOUND_MIC_INFO, buf.as_mut_ptr() as usize, buf.len()) };
+    if len < 0 {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&buf[..(len as usize).min(buf.len())]).into_owned())
+}
+
 pub struct FossAiMedia;
 
 struct StopFlag(Arc<AtomicBool>);
@@ -97,16 +120,57 @@ impl MediaDevices for FossAiMedia {
             .collect()
     }
 
-    fn open_microphone(&self, _device: Option<&str>, _sink: MicSink) -> Result<Guard, String> {
-        // TODO(FossAi, 28.11): у ядра вход HDA уже есть в работе (hda::capture_start /
-        // capture_read / capture_stop, сценарий hda-mic), но наружу он выведен
-        // только Linux-слою (`hw:0,1`, 48 кГц, 16 бит, стерео) и команде `mic`;
-        // нативного вызова для своих программ нет. Когда появится (например,
-        // операции SYS_SOUND «начать запись / прочитать / остановить»): поток
-        // читает i16 стерео 48 кГц, `downmix` → f32 моно, куски по CHUNK → `sink`,
-        // страж останавливает запись. До тех пор getUserMedia на FossAi
-        // работает только с OBSOS_MEDIA_TEST_TONE (`--env`).
-        Err(String::from("микрофон на FossAi ещё не подключён"))
+    fn microphones(&self) -> Vec<DeviceInfo> {
+        mic_name().map(|label| vec![DeviceInfo { id: String::from("default"), label }]).unwrap_or_default()
+    }
+
+    fn open_microphone(&self, _device: Option<&str>, mut sink: MicSink) -> Result<Guard, String> {
+        let name = mic_name().ok_or_else(|| String::from("на этой машине нет микрофона или линейного входа"))?;
+        // SAFETY: без памяти программы.
+        let handle = unsafe { syscall3(SYS_SOUND, SOUND_MIC_OPEN, 0, 0) };
+        if handle < 0 {
+            return Err(format!("микрофон не открылся ({handle})"));
+        }
+        eprintln!("browser: microphone {name}: SYS_SOUND handle {handle}, 48000 Hz stereo -> mono");
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        thread::Builder::new()
+            .name("obsos-mic".into())
+            .spawn(move || {
+                // 20 мс за чтение; ядро ждёт первого кадра до ~20 мс.
+                let mut raw = vec![0u8; CHUNK * 2 * 4];
+                let mut stereo: Vec<f32> = Vec::with_capacity(CHUNK * 4);
+                let mut mono: Vec<f32> = Vec::with_capacity(CHUNK * 2);
+                let (mut frames, mut first) = (0u64, true);
+                while !flag.load(Ordering::Relaxed) {
+                    let request = SoundMic { buf: raw.as_mut_ptr() as u64, len: raw.len() as u32, handle: handle as u32 };
+                    // SAFETY: буфер raw жив, ядро пишет не больше len байт.
+                    let r = unsafe { syscall3(SYS_SOUND, SOUND_MIC_READ, &request as *const SoundMic as usize, 0) };
+                    if r < 0 {
+                        eprintln!("browser: microphone read: {r}");
+                        break;
+                    }
+                    if r == 0 {
+                        continue;
+                    }
+                    let bytes = &raw[..r as usize];
+                    stereo.clear();
+                    stereo.extend(bytes.chunks_exact(2).map(|b| i16_to_f32(i16::from_le_bytes([b[0], b[1]]))));
+                    mono.clear();
+                    downmix(&stereo, 2, &mut mono);
+                    frames += mono.len() as u64;
+                    if first {
+                        eprintln!("browser: microphone: first {} frames read", mono.len());
+                        first = false;
+                    }
+                    sink(&mono);
+                }
+                // SAFETY: без памяти программы.
+                unsafe { syscall3(SYS_SOUND, SOUND_MIC_CLOSE, handle as usize, 0) };
+                eprintln!("browser: microphone closed after {frames} frames");
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Box::new(StopFlag(stop)))
     }
 
     fn open_speaker(&self, mut source: SpeakerSource) -> Result<Guard, String> {
