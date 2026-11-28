@@ -75,6 +75,8 @@ servo-script-bindings = { path = "vendor/servo-script-bindings-0.8.0" }
 servo-storage = { path = "vendor/servo-storage-0.8.0" }
 servo-fonts = { path = "vendor/servo-fonts-0.8.0" }
 servo-fonts-traits = { path = "vendor/servo-fonts-traits-0.8.0" }
+# obsos-media: OpenH264 знает ОС freeos (xtask, docs/WEBRTC-FREEOS.md).
+openh264-sys2 = { path = "vendor/openh264-sys2-0.9.10" }
 
 [profile.release]
 panic = "abort"

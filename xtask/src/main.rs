@@ -485,7 +485,43 @@ const BINDINGS_EDITS: &[Edit] = &[
     },
 ];
 
+// obsos-media (звонки, docs/WEBRTC-FREEOS.md): OpenH264 под FossAi — как под
+// Linux (ELF, pthread; без nasm в сборщике — вариант на C).
+const OPENH264_EDITS: &[Edit] = &[Edit {
+    file: "build.rs",
+    old: "                \"linux\" => TargetOs::Linux,\n",
+    new: "                // __obsos__: FossAi - как Linux.\n                \"linux\" | \"freeos\" => TargetOs::Linux,\n",
+    count: 1,
+}, Edit {
+    file: "build.rs",
+    old: "                \"\" => TargetEnv::NoEnv,\n",
+    new: "                // __obsos__: FossAi - newlib.\n                \"\" | \"newlib\" => TargetEnv::NoEnv,\n",
+    count: 1,
+}, Edit {
+    file: "upstream/codec/common/src/WelsThreadLib.cpp",
+    old: "#elif !defined(__Fuchsia__)\n",
+    new: "#elif !defined(__Fuchsia__) && !defined(__freeos__) /* __obsos__ */\n",
+    count: 1,
+}, Edit {
+    file: "upstream/codec/common/src/WelsThreadLib.cpp",
+    old: "#elif defined(__Fuchsia__)\n",
+    new: "#elif defined(__Fuchsia__) || defined(__freeos__) /* __obsos__: sysconf */\n",
+    count: 1,
+}, Edit {
+    file: "upstream/codec/common/src/WelsThreadLib.cpp",
+    old: "#if !defined(__ANDROID__) && !defined(__Fuchsia__)\n",
+    new: "#if !defined(__ANDROID__) && !defined(__Fuchsia__) && !defined(__freeos__) /* __obsos__ */\n",
+    count: 1,
+}];
+
 const CRATES: &[Krate] = &[
+    Krate {
+        name: "openh264-sys2",
+        version: "0.9.10",
+        sha256: "b8de206369120cab1be98e587adad1389e2ec00b63c62cdb3c13238000c1290a",
+        edits: OPENH264_EDITS,
+        files: &[],
+    },
         Krate {
             name: "servo-media-streams",
             version: "0.8.0",
