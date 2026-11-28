@@ -176,8 +176,13 @@ TURN не говорит. Свой клиент поверх того же UDP-�
    с настоящим coturn (секрет — только на сервере, страница получает
    временную учётку).
 2. ~~Микрофон FossAi~~ — сделано 28.11 (`SOUND_MIC_*`, см. выше); проверить на железе.
-3. Видео на FossAi медленное (~7 к/с 1280×720): nasm в fossai-builder для
-   OpenH264, меньший размер/частота для показа экрана.
+3. Видео на FossAi: nasm в fossai-builder (FossAi cd1328b) — OpenH264 с
+   ассемблером, видео-RTP 6,8 → 10 пакетов/с при 1280×720 в QEMU. Дальше —
+   меньший размер/частота показа экрана и перекладка BGRA без попиксельного
+   цикла в `obsos-fossai/src/media.rs`. Таймаут чтения сокетов (`SO_RCVTIMEO`)
+   ядро FossAi теперь соблюдает (4b85167); поток чтения в `rtc.rs` остаётся —
+   он не мешает. В образ флешки: FossAi `ports\servo\snapshot-obsos.ps1 -Rev
+   feat/freeos-webrtc` (ae14b5a) и обычная сборка OBSOS.
 4. `turns:`/TCP для сетей, где UDP закрыт.
 5. Камера (`create_videoinput_stream` → None), `deviceId`/`setSinkId`,
    `getStats`, эхоподавление, `replaceTrack`, выбор монитора и окно выбора
