@@ -245,6 +245,7 @@ fn overlays(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, act
         }
     }
     permission_bars(ctx, shell, page, p);
+    update_bar(ctx, shell, page, p);
     if shell.infobars.is_empty() {
         return;
     }
@@ -331,6 +332,52 @@ fn permission_bars(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palet
     if let Some(allow) = answer {
         shell.answer_permission(index, allow);
     }
+}
+
+/// Новая версия браузера: справа сверху страницы, для всех вкладок.
+fn update_bar(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette) {
+    use crate::update::State;
+    let state = crate::update::state();
+    if state == State::Idle {
+        return;
+    }
+    egui::Area::new(egui::Id::new("obsos-update")).order(egui::Order::Foreground).pivot(Align2::RIGHT_TOP).fixed_pos(page.right_top() + vec2(-8.0, 6.0)).show(ctx, |ui| {
+        egui::Frame::new().fill(p.toolbar).corner_radius(4).inner_margin(Margin::symmetric(12, 8)).stroke(Stroke::new(1.0_f32, p.accent)).show(ui, |ui| {
+            ui.set_max_width((page.width() - 40.0).clamp(200.0, 520.0));
+            ui.horizontal_wrapped(|ui| match &state {
+                State::Available { version, .. } => {
+                    ui.label(format!("Доступна новая версия OBSOS {version}."));
+                    if ui.button("Обновить").clicked() {
+                        crate::update::install();
+                    }
+                    if ui.button("Позже").clicked() {
+                        crate::update::dismiss();
+                    }
+                }
+                State::Downloading { version, got, total } => {
+                    let done = total.filter(|t| *t > 0).map(|t| format!("{} %", got * 100 / t)).unwrap_or_else(|| format!("{} МБ", got / (1024 * 1024)));
+                    ui.label(format!("Загрузка OBSOS {version}: {done}"));
+                }
+                State::Ready { version } => {
+                    ui.label(format!("OBSOS {version} установлен."));
+                    if ui.button("Перезапустить").clicked() {
+                        crate::update::request_restart();
+                        shell.quit = true;
+                    }
+                    if ui.button("Позже").clicked() {
+                        crate::update::dismiss();
+                    }
+                }
+                State::Failed(error) => {
+                    ui.label(format!("Не удалось обновить: {error}"));
+                    if ui.button("Закрыть").clicked() {
+                        crate::update::dismiss();
+                    }
+                }
+                State::Idle => {}
+            });
+        });
+    });
 }
 
 fn toasts(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette) {

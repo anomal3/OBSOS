@@ -198,6 +198,7 @@ impl Shell {
             ("engines", Value::Arr(Search::ALL.iter().map(|e| Value::Arr(vec![s(e.id()), s(e.title())])).collect())),
             ("home", s(&settings.home)),
             ("restore_session", b(settings.restore_session)),
+            ("check_updates", b(settings.check_updates)),
             ("smooth_scroll", b(settings.smooth_scroll)),
             ("gpu", b(settings.gpu)),
             ("gpu_available", b(self.gpu_available)),
@@ -348,6 +349,10 @@ impl Shell {
                 shared = Some(("home", s.home.clone()));
             }
             "restore_session" => s.restore_session = on,
+            "check_updates" => {
+                s.check_updates = on;
+                crate::update::set_enabled(on);
+            }
             "smooth_scroll" => s.smooth_scroll = on,
             "gpu" => s.gpu = on,
             "block_ads" => {

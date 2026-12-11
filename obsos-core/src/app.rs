@@ -856,6 +856,8 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
         shell.profile.reload_logins(&key);
     }
     shell.update_page_data();
+    // Новые версии раздачи (Windows): проверка в фоне, установка по кнопке.
+    crate::update::start(shell.profile.settings.check_updates && !shell.profile.private, wake.clone());
 
     // Первая вкладка: адрес из командной строки, иначе прошлый сеанс, иначе
     // домашняя страница.
@@ -1718,5 +1720,6 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
     // Всё своё уже сохранено. Разбор Servo на выходе (потоки, Service Worker)
     // мог висеть минутами — выходим сразу, память и потоки снимет ядро.
     println!("browser: closed");
+    crate::update::restart_if_requested();
     std::process::exit(0);
 }

@@ -220,7 +220,8 @@ var PANES = {
       h('h2', {}, 'Запуск'),
       card(
         row('Домашняя страница', 'Alt+Home', field(S.home, 'obsos://newtab', function(v){ set('home', v); })),
-        row('Открывать вкладки прошлого сеанса', null, toggle('restore_session', S.restore_session))),
+        row('Открывать вкладки прошлого сеанса', null, toggle('restore_session', S.restore_session)),
+        row('Проверять обновления', 'Раз в 12 часов спрашивает GitHub о новой версии; ставит только по кнопке «Обновить»', toggle('check_updates', S.check_updates))),
       h('h2', {}, 'Страницы'),
       card(
         row('Плавная прокрутка колесом', null, toggle('smooth_scroll', S.smooth_scroll)),

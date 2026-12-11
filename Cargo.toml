@@ -12,7 +12,7 @@ members = [
 default-members = ["obsos-desktop"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 # Свой код OBSOS — на выбор MIT или Apache-2.0 (LICENSE-MIT, LICENSE-APACHE);
 # сторонний код — под своими лицензиями (docs/NOTICE.md).

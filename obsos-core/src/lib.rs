@@ -25,6 +25,7 @@ pub mod swgl_ctx;
 pub mod syncer;
 pub mod tools;
 pub mod ui;
+pub mod update;
 pub mod vault;
 mod webui;
 mod webui_host;

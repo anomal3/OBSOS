@@ -259,6 +259,8 @@ pub struct Settings {
     pub search: Search,
     pub home: String,
     pub restore_session: bool,
+    /// Проверять новые версии на GitHub (раздача для Windows, `update.rs`).
+    pub check_updates: bool,
     pub save_passwords: bool,
     /// Блокировать рекламу и трекеры (`blocker.rs`).
     pub block_ads: bool,
@@ -299,6 +301,7 @@ impl Settings {
             search: Search::DuckDuckGo,
             home: String::from("obsos://newtab"),
             restore_session: true,
+            check_updates: true,
             save_passwords: true,
             block_ads: true,
             autofill: true,
@@ -324,6 +327,7 @@ impl Settings {
             ("search".into(), Value::Str(self.search.id().into())),
             ("home".into(), Value::Str(self.home.clone())),
             ("restore_session".into(), Value::Bool(self.restore_session)),
+            ("check_updates".into(), Value::Bool(self.check_updates)),
             ("save_passwords".into(), Value::Bool(self.save_passwords)),
             ("block_ads".into(), Value::Bool(self.block_ads)),
             ("autofill".into(), Value::Bool(self.autofill)),
@@ -370,6 +374,7 @@ impl Settings {
             s.home = home.to_string();
         }
         s.restore_session = flag("restore_session", s.restore_session);
+        s.check_updates = flag("check_updates", s.check_updates);
         s.save_passwords = flag("save_passwords", s.save_passwords);
         s.block_ads = flag("block_ads", s.block_ads);
         s.autofill = flag("autofill", s.autofill);
