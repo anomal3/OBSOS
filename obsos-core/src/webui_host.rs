@@ -214,6 +214,7 @@ impl Shell {
             ("home", s(&settings.home)),
             ("restore_session", b(settings.restore_session)),
             ("check_updates", b(settings.check_updates)),
+            ("servo_version", s(env!("OBSOS_SERVO_VERSION"))),
             ("language", s(&settings.language)),
             ("lang", s(crate::i18n::code())),
             ("smooth_scroll", b(settings.smooth_scroll)),

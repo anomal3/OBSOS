@@ -260,7 +260,7 @@ MPL-2.0 text — <a href=\"https://mozilla.org/MPL/2.0/\">mozilla.org/MPL/2.0</a
 Passwords are encrypted on the device (Argon2id + XChaCha20-Poly1305): the service only sees ciphertext.</div>\
 <h2>What the engine can't do yet</h2><div class=\"card\">{limits}</div>",
         env!("CARGO_PKG_VERSION"),
-        "0.8",
+        env!("OBSOS_SERVO_VERSION"),
         limits = limits()
     );
     page(d, crate::i18n::t("О программе OBSOS", "About OBSOS"), &body)

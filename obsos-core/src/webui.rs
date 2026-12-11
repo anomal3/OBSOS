@@ -292,7 +292,7 @@ var PANES = {
   about: function(){
     return [h('h2', {}, 'OBSOS'), card(
       row(T('Версия ','Version ') + S.version, 'Open Browser for System Open Source', h('a', {class:'btn', href:'obsos://about'}, T('Подробнее','More'))),
-      row(T('Движок','Engine'), 'Servo 0.8 · SpiderMonkey · ' + S.renderer, h('a', {class:'btn', href:'obsos://licenses'}, T('Лицензии','Licenses'))),
+      row(T('Движок','Engine'), 'Servo ' + S.servo_version + ' · SpiderMonkey · ' + S.renderer, h('a', {class:'btn', href:'obsos://licenses'}, T('Лицензии','Licenses'))),
       row(T('Профиль','Profile'), S.profile_dir, btn(T('Открыть папку','Open folder'), function(){ act('profile_dir'); })))];
   }
 };
