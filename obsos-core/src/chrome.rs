@@ -2,7 +2,7 @@
 //! подсказками, главное меню, меню вкладки, значки и анимация загрузки.
 //!
 //! Геометрия левой боковой панели (`BRAND_H`, `NEW_TAB_H`, `TAB_ROW_H`) —
-//! на неё целится сценарий `servo-window` FossAi.
+//! на неё целятся автоматические проверки на freeos.
 
 use std::collections::HashSet;
 use std::time::Instant;
@@ -326,7 +326,7 @@ fn sidebar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions: &m
         .show_separator_line(false)
         .frame(egui::Frame::new().fill(p.sidebar).inner_margin(Margin::symmetric(8, 0)))
         .show_inside(ui, |ui| {
-            // Прежние промежутки: на геометрию панели целится стенд FossAi
+            // Прежние промежутки: на геометрию панели целятся проверки на freeos
             // («Новая вкладка» и первая вкладка).
             ui.spacing_mut().item_spacing = vec2(8.0, 3.0);
             let width = ui.available_width();
@@ -1088,7 +1088,7 @@ pub fn download_flights(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &
             if fresh > 0 {
                 let from = ctx.input(|i| i.pointer.latest_pos()).filter(|q| page.contains(*q)).unwrap_or(page.center());
                 shell.chrome.flights.push((Instant::now(), from));
-                // Значок долетит — показать список (как в Edge). На FossAi
+                // Значок долетит — показать список (как в Edge). На freeos
                 // загрузки показывает полоса внизу окна.
                 if !cfg!(target_os = "freeos") {
                     shell.chrome.popup_at = Some(Instant::now() + std::time::Duration::from_secs_f32(FLIGHT));

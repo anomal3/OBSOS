@@ -77,7 +77,7 @@ impl DevLog {
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum DevTab {
     Elements,
-    // Открывается первой (как было; на это опирается стенд FossAi: F12 и
+    // Открывается первой (как было; на это опираются проверки на freeos: F12 и
     // сразу набор команды).
     #[default]
     Console,

@@ -1,6 +1,6 @@
 //! Звонки без GStreamer (возможность `native-media`): микрофон и динамики —
 //! cpal (WASAPI на Windows, ALSA/PulseAudio на Linux), экран — xcap.
-//! Контракт — `obsos_media::devices` (docs/WEBRTC-FREEOS.md).
+//! Контракт — `obsos_media::devices` (docs/CALLS.md).
 
 use std::sync::mpsc;
 use std::thread;

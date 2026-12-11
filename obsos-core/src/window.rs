@@ -4,8 +4,8 @@
 //! OBSOS рисует сам и целиком программно: страницу — swgl (программный
 //! OpenGL из Firefox), оболочку — egui прямо в пиксели. От платформы нужна
 //! только поверхность окна (`u32` на точку, строки сверху вниз) и события в
-//! кодировке окна FossAi (`WinEvent`, user-abi): так оболочка одинакова на
-//! FossAi, Windows и Linux. Реализации — `obsos-fossai` (окно стола FossAi) и
+//! кодировке окна freeos (`WinEvent`): так оболочка одинакова на
+//! freeos, Windows и Linux. Реализации — `obsos-fossai` (окно стола freeos) и
 //! `obsos-desktop` (winit + softbuffer).
 
 use std::path::Path;
@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use egui_software_backend::{BufferMutRef, EguiSoftwareRender};
 
-/// Событие окна — как `WinEvent` user-abi FossAi.
+/// Событие окна — как `WinEvent` из ABI freeos.
 ///
 /// * `WIN_KEY`/`WIN_KEYUP`: `code` — знак (Unicode) или `WIN_KEY_NAMED + n`
 ///   (1..4 стрелки ←→↑↓, 5 Home, 6 End, 7 PgUp, 8 PgDn, 9 Delete, 11 Insert,
@@ -49,7 +49,7 @@ pub const WIN_WHEEL: u32 = 10;
 pub const WIN_KEY_NAMED: u32 = 0x0100_0000;
 pub const WIN_WHEEL_MODS: u32 = 0x100;
 
-/// Форма указателя над окном (`WIN_CURSOR_*` FossAi).
+/// Форма указателя над окном (`WIN_CURSOR_*` freeos).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CursorShape {
     Arrow = 0,
@@ -237,7 +237,7 @@ pub trait Platform: Send + Sync {
     fn clipboard_set(&self, text: &str);
     fn clipboard_get(&self) -> Option<String>;
     /// Смещение пояса от UTC в минутах, если `TZ` надо ставить самим
-    /// (FossAi); `None` — SpiderMonkey узнает пояс сам.
+    /// (freeos); `None` — SpiderMonkey узнает пояс сам.
     fn timezone_minutes(&self) -> Option<i32> {
         None
     }
@@ -249,7 +249,7 @@ pub trait Platform: Send + Sync {
     fn new_window(&self, args: &[&str]) -> Result<(), String>;
     /// Показать файл или папку в файловом менеджере системы.
     fn show_in_folder(&self, path: &Path) -> Result<(), String>;
-    /// Поставить скачанный пакет системы (FossAi: `.fpk`); `false` — не
+    /// Поставить скачанный пакет системы (freeos: `.fpk`); `false` — не
     /// наш формат, файл просто показывается в папке.
     fn install_package(&self, _path: &Path) -> Option<Result<(), String>> {
         None
@@ -262,7 +262,7 @@ pub trait Platform: Send + Sync {
         false
     }
     /// Микрофон, динамики и экраны для звонков без GStreamer (obsos-media,
-    /// docs/WEBRTC-FREEOS.md). `Some` — OBSOS ставит свой бэкенд servo-media
+    /// docs/CALLS.md). `Some` — OBSOS ставит свой бэкенд servo-media
     /// (WebRTC на str0m, Opus, H.264, показ экрана) вместо GStreamer.
     fn media_devices(&self) -> Option<std::sync::Arc<dyn obsos_media::MediaDevices>> {
         None

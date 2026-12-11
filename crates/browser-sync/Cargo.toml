@@ -1,14 +1,13 @@
 [package]
 name = "browser-sync"
-description = "Browser sync core (ROADMAP N10): per-device append-only op logs with hybrid logical clocks, last-writer-wins merge with tombstones, snapshots and tombstone GC over a pluggable file store."
+description = "Browser sync core: per-device append-only op logs with hybrid logical clocks, last-writer-wins merge with tombstones, snapshots and tombstone GC over a pluggable file store."
 version = "0.8.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.85"
 
 # Зависимостей нет намеренно: ядро синхронизации — чистая логика над строками,
-# и оно же потом пойдёт в программы ОС на `no_std` («то же для состояния ОС»:
-# стол, значки, темы, пароли Wi-Fi). Сеть (GitHub Contents API, WebDAV) и
+# пригодная и для программ на `no_std`. Сеть (GitHub Contents API, WebDAV) и
 # шифрование паролей — снаружи, за типажом `Store`.
 
 [lints.rust]

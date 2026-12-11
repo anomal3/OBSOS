@@ -109,13 +109,51 @@ const LIMITS: &str = "<ul>\
 <li><b>Потоковое видео</b> (YouTube и подобные) не работает: им нужны Media Source Extensions, которых в Servo нет \
 (обычные ролики и звук играют в сборке Windows с GStreamer). \
 OBSOS говорит об этом прямо на такой странице и предлагает открыть её в Chromium.</li>\
-<li><b>WebGL</b> — нет. Страницы на Windows рисует видеокарта (отключается в настройках), на FossAi — процессор (swgl).</li>\
+<li><b>WebGL</b> — только на Windows с видеокартой. Страницы на Windows рисует видеокарта (отключается в настройках), на платформе freeos — процессор (swgl).</li>\
 <li><b>Расширения</b> — движок их не поддерживает; вместо них — пользовательские скрипты и стили \
 (<code>~/.config/obsos/&lt;профиль&gt;/userscripts/*.js</code>, <code>*.css</code>).</li>\
 <li><b>Подстановка паролей</b> работает через скрипт в странице (перехват отправки формы и заполнение полей) и для HTTP-входа; \
 сайты со сложными формами на JavaScript могут её не заметить.</li>\
 <li>Servo молод: возможны поломанная вёрстка, отсутствующие API и сайты, не принимающие его User-Agent. \
 Для них — «Открыть в Chromium» в меню.</li></ul>";
+
+/// Первый запуск: что это за браузер и что в нём попробовать.
+fn demo(d: &PageData) -> String {
+    let body = "<h1>OBSOS</h1><p class=\"sub\">Браузер на движке Servo. Ранняя версия — добро пожаловать.</p>\
+<div class=\"card\"><b>Живая графика (WebGL)</b><br>\
+<canvas id=\"gl\" width=\"700\" height=\"220\" style=\"width:100%;margin-top:10px;border-radius:6px\"></canvas>\
+<span id=\"nogl\" class=\"small\" hidden>WebGL здесь недоступен (рисование процессором).</span></div>\
+<h2>Что попробовать</h2>\
+<div class=\"tiles\">\
+<a href=\"https://threejs.org/examples/#webgl_animation_keyframes\"><b>3D-сцена</b><span>threejs.org</span></a>\
+<a href=\"https://ru.wikipedia.org/\"><b>Википедия</b><span>ru.wikipedia.org</span></a>\
+<a href=\"https://servo.org/\"><b>Движок Servo</b><span>servo.org</span></a>\
+<a href=\"https://github.com/anomal3/OBSOS\"><b>Исходники</b><span>github.com</span></a>\
+</div>\
+<div class=\"card\"><b>Полезные клавиши</b><ul>\
+<li><code>Ctrl+T</code> — новая вкладка, <code>Ctrl+W</code> — закрыть</li>\
+<li>Вкладку можно вытянуть мышью в отдельное окно и вернуть обратно</li>\
+<li><code>Ctrl</code> и колесо мыши — масштаб страницы</li>\
+<li><code>F12</code> — инструменты разработчика</li></ul></div>\
+<div class=\"card\"><b>Чего пока нет:</b> потокового видео (YouTube), расширений; звонки в разработке. \
+Движок молодой — часть сайтов выглядит не так, как в Chrome и Firefox.</div>\
+<a class=\"btn\" href=\"obsos://newtab\">Начать</a><a class=\"btn plain\" href=\"obsos://about\">О программе</a>\
+<script>(function(){var c=document.getElementById('gl'),g=c.getContext('webgl');\
+if(!g){c.hidden=true;document.getElementById('nogl').hidden=false;return;}\
+function sh(t,s){var o=g.createShader(t);g.shaderSource(o,s);g.compileShader(o);return o;}\
+var p=g.createProgram();\
+g.attachShader(p,sh(g.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));\
+g.attachShader(p,sh(g.FRAGMENT_SHADER,'precision mediump float;uniform float t;void main(){vec2 u=gl_FragCoord.xy/vec2(700.,220.);\
+float w=sin(u.x*7.+t)+sin(u.y*5.-t*1.3)+sin((u.x+u.y)*6.+t*.7);\
+gl_FragColor=vec4(mix(vec3(.38,.27,.86),vec3(.10,.70,.66),.5+.18*w),1.);}'));\
+g.linkProgram(p);g.useProgram(p);\
+g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());\
+g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);\
+var a=g.getAttribLocation(p,'a');g.enableVertexAttribArray(a);g.vertexAttribPointer(a,2,g.FLOAT,false,0,0);\
+var t=g.getUniformLocation(p,'t');\
+(function frame(ms){g.uniform1f(t,(ms||0)/900);g.drawArrays(g.TRIANGLES,0,3);requestAnimationFrame(frame);})();})();</script>";
+    page(d, "Добро пожаловать в OBSOS", body)
+}
 
 fn newtab(d: &PageData) -> String {
     let mut tiles = String::new();
@@ -440,6 +478,7 @@ fn unsupported(d: &PageData, url: &str, what: &str) -> String {
 pub fn render(d: &PageData, url: &url::Url) -> (u16, String) {
     match url.host_str().unwrap_or("") {
         "newtab" | "" => (200, newtab(d)),
+        "demo" => (200, demo(d)),
         "about" => (200, about(d)),
         host @ ("settings" | "history" | "bookmarks" | "downloads") => (200, crate::webui::render(host, &d.token, &d.theme_css).unwrap_or_default()),
         "licenses" => view_file(d, &d.notice_path),

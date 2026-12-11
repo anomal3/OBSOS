@@ -79,10 +79,10 @@ $out = Join-Path $target 'release'
 if ($gst) {
     # Servo ищет плагины GStreamer рядом с программой — по своему списку.
     $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
-    $lists = Get-ChildItem (Join-Path $repo 'vendor\servo-0.8.0\gstreamer_plugin_lists\*') -ErrorAction SilentlyContinue |
+    $lists = Get-ChildItem (Join-Path $repo 'vendor\servo-0.9.0\gstreamer_plugin_lists\*') -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -in 'common.rs.in', 'windows.rs.in' }
     $plugins = @(foreach ($list in $lists) { [regex]::Matches((Get-Content $list.FullName -Raw), '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } })
-    if (-not $plugins) { throw 'Не прочитан список плагинов GStreamer из крейта servo-0.8.0' }
+    if (-not $plugins) { throw 'Не прочитан список плагинов GStreamer из крейта servo-0.9.0' }
     $copied = 0
     # Такой же файл не копируется заново: библиотеку может держать запущенный
     # OBSOS, и тогда обрывалось бы всё копирование после неё.

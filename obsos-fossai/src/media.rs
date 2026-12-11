@@ -1,7 +1,6 @@
-//! Звонки на FossAi (obsos-media): вывод звука — `SYS_SOUND`, показ экрана —
-//! `SYS_SCREENCAP` (те же вызовы, что у `/bin/screenrec`, user-abi в
-//! репозитории FossAi), микрофон — `SYS_SOUND` `SOUND_MIC_*` (вход HDA, у
-//! каждого открытия свой курсор; FossAi 28.11, `/bin/miccheck`).
+//! Звонки на платформе freeos (obsos-media): вывод звука — `SYS_SOUND`,
+//! показ экрана — `SYS_SCREENCAP`, микрофон — `SYS_SOUND` `SOUND_MIC_*`
+//! (вход HDA, у каждого открытия свой курсор).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +11,7 @@ use obsos_core::media::devices::{
 };
 use obsos_core::media::dsp::{downmix, f32_to_i16, i16_to_f32};
 
-// user-abi FossAi.
+// Номера и структуры — из ABI ядра freeos.
 const SYS_SOUND: usize = 82;
 const SOUND_WRITE: usize = 1;
 const SOUND_MIC_OPEN: usize = 4;
@@ -20,7 +19,7 @@ const SOUND_MIC_READ: usize = 5;
 const SOUND_MIC_CLOSE: usize = 6;
 const SOUND_MIC_INFO: usize = 7;
 
-/// user-abi `SoundMic` (аргумент `SOUND_MIC_READ`).
+/// ABI `SoundMic` (аргумент `SOUND_MIC_READ`).
 #[repr(C)]
 struct SoundMic {
     buf: u64,
@@ -56,13 +55,13 @@ struct CapSpec {
     fps: u32,
 }
 
-/// Ловушка ядра FreeOS (как в window.rs).
+/// Ловушка ядра freeos (как в window.rs).
 ///
 /// # Safety
 /// Аргументы-адреса должны быть верны для вызова `number`.
 unsafe fn syscall3(number: usize, a0: usize, a1: usize, a2: usize) -> isize {
     let result: isize;
-    // SAFETY: договор ловушки FreeOS; адреса проверяет вызывающий.
+    // SAFETY: договор ловушки freeos; адреса проверяет вызывающий.
     unsafe {
         #[cfg(target_arch = "x86_64")]
         std::arch::asm!("int 0x80", inlateout("rax") number as isize => result,
@@ -76,7 +75,7 @@ unsafe fn syscall3(number: usize, a0: usize, a1: usize, a2: usize) -> isize {
 
 fn cap_info() -> Result<CapInfo, String> {
     let mut info = CapInfo::default();
-    // SAFETY: CapInfo — #[repr(C)], как в user-abi.
+    // SAFETY: CapInfo — #[repr(C)], как в ABI ядра.
     let r = unsafe { syscall3(SYS_SCREENCAP, CAP_INFO, &mut info as *mut CapInfo as usize, 0) };
     if r < 0 {
         return Err(format!("SYS_SCREENCAP info: {r}"));
@@ -107,7 +106,7 @@ impl Drop for StopFlag {
 
 impl MediaDevices for FossAiMedia {
     fn speakers(&self) -> Vec<DeviceInfo> {
-        vec![DeviceInfo { id: String::from("default"), label: String::from("FossAi") }]
+        vec![DeviceInfo { id: String::from("default"), label: String::from("OBSOS") }]
     }
 
     fn screens(&self) -> Vec<ScreenInfo> {

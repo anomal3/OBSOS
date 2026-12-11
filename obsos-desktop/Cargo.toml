@@ -21,7 +21,7 @@ native-media = ["dep:cpal", "dep:xcap"]
 
 [dependencies]
 obsos-core = { path = "../obsos-core" }
-# Возможности Servo только настольной сборки (на FossAi их не собираем):
+# Возможности Servo только настольной сборки (на freeos их не собираем):
 # `crypto.subtle`, WebGL и сервер инструментов разработчика (Firefox).
 servo = { workspace = true, features = ["subtlecrypto", "devtools", "webgl"] }
 # Выбор дискретной видеокарты на ПК с двумя (`declare_surfman!`).

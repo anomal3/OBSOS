@@ -104,8 +104,8 @@ pub struct Look {
     pub compact: bool,
 }
 
-/// Где вкладки у нового профиля: сверху; на FossAi — слева (на геометрию
-/// боковой панели целится стенд).
+/// Где вкладки у нового профиля: сверху; на freeos — слева (на геометрию
+/// боковой панели целятся проверки).
 const DEFAULT_TABS: TabsAt = if cfg!(target_os = "freeos") { TabsAt::Left } else { TabsAt::Top };
 
 impl Look {

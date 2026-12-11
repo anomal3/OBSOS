@@ -179,7 +179,7 @@ impl Backend for NativeBackend {
     }
 
     fn create_videoinput_stream(&self, _set: MediaTrackConstraintSet) -> Option<MediaStreamId> {
-        // Камеры пока нет (docs/WEBRTC-FREEOS.md).
+        // Камеры пока нет (docs/CALLS.md).
         None
     }
 
@@ -240,6 +240,12 @@ impl MediaDeviceMonitor for DeviceMonitor {
 
 struct RawFrame(Arc<Vec<u8>>);
 
+impl servo_malloc_size_of::MallocSizeOf for RawFrame {
+    fn size_of(&self, _ops: &mut servo_malloc_size_of::MallocSizeOfOps) -> usize {
+        self.0.len()
+    }
+}
+
 impl Buffer for RawFrame {
     fn to_vec(&self) -> Option<VideoFrameData> {
         Some(VideoFrameData::Raw(self.0.clone()))
@@ -296,6 +302,13 @@ impl PlayerState {
 pub struct StreamPlayer {
     id: usize,
     state: Arc<Mutex<PlayerState>>,
+}
+
+// Кадры плеера учитываются у `RawFrame`; своё состояние у него маленькое.
+impl servo_malloc_size_of::MallocSizeOf for StreamPlayer {
+    fn size_of(&self, _ops: &mut servo_malloc_size_of::MallocSizeOfOps) -> usize {
+        0
+    }
 }
 
 impl StreamPlayer {

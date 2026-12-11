@@ -1,4 +1,4 @@
-//! `servoprobe` — Servo 0.8 на FreeOS (N5/N6): страница без окна.
+//! `servoprobe` — Servo 0.8 на платформе freeos: страница без окна.
 //!
 //! Рисует swgl — программный OpenGL из Firefox («Software WebRender»): свой
 //! [`RenderingContext`] поверх `swgl::Context`, без surfman, EGL и `dlopen`
@@ -6,7 +6,7 @@
 //! `data:` URL (цветные блоки и текст), снимок — `WebView::take_screenshot`,
 //! проверка — цвета пикселей в известных местах и «чернила» текста; PNG
 //! сохраняется в каталог из аргумента. Строки `servoprobe: ok …` ждёт
-//! сценарий `servo-page`.
+//! проверочный сценарий.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -73,7 +73,7 @@ impl WebViewDelegate for Delegate {
 
 const PAGE: &str = "<!doctype html><html><body style=\"margin:0;background:#00aa77\">\
 <div style=\"width:200px;height:100px;background:#ff0000\"></div>\
-<p style=\"margin:20px;font:40px sans-serif;color:#ffffff\">Привет, FreeOS!</p>\
+<p style=\"margin:20px;font:40px sans-serif;color:#ffffff\">Привет, OBSOS!</p>\
 <div style=\"position:absolute;left:400px;top:300px;width:100px;height:100px;background:#0000ff\"></div>\
 </body></html>";
 
@@ -184,7 +184,7 @@ fn inspect(image: &RgbaImage, out_dir: Option<PathBuf>) {
             Ok(()) => {
                 println!("servoprobe: saved {}", path.display());
                 // Снимок — в журнал (последовательный порт) base64-строками:
-                // стенд собирает из них PNG на хосте, без доступа к диску VM.
+                // из них можно собрать PNG на хосте, без доступа к диску машины.
                 if let Ok(png) = std::fs::read(&path) {
                     let text = base64(&png);
                     println!("servoprobe: png-begin {} bytes", png.len());

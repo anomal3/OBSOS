@@ -1,7 +1,7 @@
 # Звонок OBSOS через TURN (только relay-кандидаты) на этом ПК:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\webrtc-test\run-relay.ps1
 # Локальный coturn в Docker с REST-секретом, созданным на этот запуск (как
-# `use-auth-secret` у Rupor): страница получает логин «срок:obsos» и пароль
+# при `use-auth-secret`): страница получает логин «срок:obsos» и пароль
 # base64(HMAC-SHA1(секрет, логин)) в iceServers и iceTransportPolicy 'relay'.
 # Секрет живёт в памяти этого скрипта и в контейнере, который удаляется в
 # конце; файл команд с паролем стирается. Журнал — out-relay.log.

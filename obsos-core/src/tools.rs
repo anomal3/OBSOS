@@ -42,7 +42,7 @@ pub fn leak_count(password: &str) -> Result<u64, String> {
     let hex: String = digest.iter().map(|b| format!("{b:02X}")).collect();
     let (prefix, suffix) = hex.split_at(5);
     let request = Request::new("GET", &format!("https://api.pwnedpasswords.com/range/{prefix}"))
-        .header("User-Agent", "OBSOS-FreeOS")
+        .header("User-Agent", "OBSOS")
         .header("Add-Padding", "true");
     let response = crate::net::Client.send(&request)?;
     if response.status != 200 {

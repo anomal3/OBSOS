@@ -19,26 +19,29 @@ servo = [
     "dep:servo-media-webrtc",
     "dep:servo-media-dummy",
     "dep:servo-base",
+    "dep:servo-malloc-size-of",
 ]
 
 [dependencies]
 log.workspace = true
 # WebRTC в стиле sans-IO: ICE, DTLS, SRTP, SCTP (каналы данных), SDP. Крипто —
-# aws-lc-rs, он уже в сборке (rustls) и собран под FossAi.
+# aws-lc-rs, он уже в сборке (rustls) и собран под freeos.
 str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
 # Opus на чистом Rust (совместим с libopus бит в бит по заявлению авторов).
 opus-rs = "0.1.42"
 # H.264 (Constrained Baseline) — OpenH264 из исходников (C++).
 openh264 = { version = "0.9", default-features = false, features = ["source"] }
 
-servo-media = { version = "=0.8.0", optional = true }
-servo-media-audio = { version = "=0.8.0", optional = true }
-servo-media-player = { version = "=0.8.0", optional = true }
-servo-media-streams = { version = "=0.8.0", optional = true }
-servo-media-traits = { version = "=0.8.0", optional = true }
-servo-media-webrtc = { version = "=0.8.0", optional = true }
-servo-media-dummy = { version = "=0.8.0", optional = true }
-servo-base = { version = "=0.8.0", optional = true }
+servo-media = { version = "=0.9.0", optional = true }
+servo-media-audio = { version = "=0.9.0", optional = true }
+servo-media-player = { version = "=0.9.0", optional = true }
+servo-media-streams = { version = "=0.9.0", optional = true }
+servo-media-traits = { version = "=0.9.0", optional = true }
+servo-media-webrtc = { version = "=0.9.0", optional = true }
+servo-media-dummy = { version = "=0.9.0", optional = true }
+servo-base = { version = "=0.9.0", optional = true }
+# Servo 0.9: плеер и кадры сообщают занимаемую память (`MallocSizeOf`).
+servo-malloc-size-of = { version = "=0.9.0", optional = true }
 
 [[example]]
 name = "loopback"

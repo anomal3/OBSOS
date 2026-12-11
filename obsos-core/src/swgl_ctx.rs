@@ -1,7 +1,7 @@
 //! Контекст рисования Servo на swgl — программном OpenGL из Firefox
 //! («Software WebRender», N5, 08.11.2026). Без surfman, EGL и `dlopen`: у Servo
 //! без `connection()` просто нет WebGL — штатный режим. Общий для `servoprobe`
-//! (страница без окна) и `browser` (окно на столе FreeOS).
+//! (страница без окна) и `browser` (окно на столе freeos).
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_void, CStr};
@@ -193,7 +193,7 @@ impl RenderingContext for SwglRenderingContext {
 
 /// Каталоги Servo (08.11.2026): профиль — `<дом>/.config/servo` (хранилище
 /// сайтов, куки), временные файлы — `<дом>/.cache/servo/tmp` через `TMPDIR`:
-/// `/tmp` на установленной FreeOS нет, и хранилище Servo падало на
+/// `/tmp` на установленной системе freeos нет, и хранилище Servo падало на
 /// `tempfile::tempdir()`. Дом — `HOME` (его ставит стартовый код libc), иначе
 /// `fallback`, иначе `/home`.
 pub fn prepare_dirs(fallback: Option<&std::path::Path>) -> std::path::PathBuf {
@@ -212,20 +212,20 @@ pub fn prepare_dirs(fallback: Option<&std::path::Path>) -> std::path::PathBuf {
     config
 }
 
-/// Настройки Servo на FreeOS. Корни сертификатов — встроенные Mozilla
-/// (`webpki-roots`), как у Servo на Android: системного хранилища CA у FreeOS
+/// Настройки Servo на freeos. Корни сертификатов — встроенные Mozilla
+/// (`webpki-roots`), как у Servo на Android: системного хранилища CA у freeos
 /// пока нет, и проверка «как в системе» роняла сетевой поток Servo на старте
 /// («No CA certificates were loaded from the system»).
 pub fn preferences() -> servo::Preferences {
     let mut prefs = servo::Preferences::default();
     prefs.network_use_webpki_roots = true;
-    // Веб-приложения (PWA, Blazor — web.pynop.online, 09.11.2026) без проверки
+    // Веб-приложения (PWA, Blazor) без проверки
     // зовут `navigator.serviceWorker.register`, хранят данные в IndexedDB и
-    // следят за размерами элементов: в Servo эти части есть, но выключены.
+    // следят за размерами элементов: в Servo эти части есть, но выключены
+    // (ResizeObserver с 0.9 включён всегда).
     prefs.dom_serviceworker_enabled = true;
     prefs.dom_indexeddb_enabled = true;
     prefs.dom_intersection_observer_enabled = true;
-    prefs.dom_resize_observer_enabled = true;
     prefs.dom_crypto_subtle_enabled = true;
     // GitHub: `document.adoptedStyleSheets` (без него скрипты страницы падают).
     prefs.dom_adoptedstylesheet_enabled = true;
@@ -234,7 +234,7 @@ pub fn preferences() -> servo::Preferences {
     prefs.layout_css_container_queries_enabled = true;
     prefs.layout_css_columns_enabled = true;
     prefs.layout_css_font_variations_enabled = true;
-    // Дальше — только настольным системам: на FossAi это не проверялось.
+    // Дальше — только настольным системам: на freeos это не проверялось.
     if cfg!(target_os = "freeos") {
         return prefs;
     }
@@ -250,8 +250,9 @@ pub fn preferences() -> servo::Preferences {
     // прозрачности не показывает: незакрашенное выходило чёрным).
     prefs.shell_background_color_rgba = [1.0, 1.0, 1.0, 1.0];
     // Вёрстка и фоновые задачи в несколько потоков: процессоров обычно много
-    // (по умолчанию у Servo 3 и 4).
-    prefs.layout_threads = -1;
+    // (по умолчанию у Servo 3 и 4). Число потоков вёрстки — по процессорам
+    // (до 0.9 это значило -1).
+    prefs.layout_threads = std::thread::available_parallelism().map_or(3, |n| n.get().clamp(2, 8) as u64);
     prefs.thread_pool_workers_max = 8;
     prefs
 }

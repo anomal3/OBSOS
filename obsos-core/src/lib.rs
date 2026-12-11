@@ -4,7 +4,7 @@
 //! `browser-sync`), загрузки, настройки, свои страницы `obsos://`, скрипт
 //! страниц (`shell::PAGE_SCRIPT`), инструменты разработчика.
 //!
-//! Платформа (FossAi — `obsos-fossai`, Windows/Linux — `obsos-desktop`)
+//! Платформа (freeos — `obsos-fossai`, Windows/Linux — `obsos-desktop`)
 //! ставит службы `window::install` и зовёт `app::run` с окном.
 
 pub mod app;

@@ -1,15 +1,13 @@
 [package]
 name = "obsos-fossai"
-description = "OBSOS на FossAi: окно стола FossAi и службы системы для obsos-core; servoprobe — Servo без окна (страница → снимок)"
+description = "OBSOS на платформе freeos: окно стола и службы системы для obsos-core; servoprobe — Servo без окна (страница → снимок)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
-# Собирается только под `<арх>-unknown-freeos` — сборщиком FossAi
-# (ports/servo/builder/build-servoprobe.sh в репозитории FossAi, см. README).
-# Программы: `browser` (в пакете FossAi — /opt/obsos/bin/obsos) и
-# `servoprobe`.
+# Собирается только под `<арх>-unknown-freeos` (нужен sysroot этой платформы).
+# Программы: `browser` (ставится как /opt/obsos/bin/obsos) и `servoprobe`.
 
 [lib]
 path = "src/lib.rs"

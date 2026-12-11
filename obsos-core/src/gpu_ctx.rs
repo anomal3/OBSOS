@@ -189,6 +189,12 @@ impl RenderingContext for GpuPageContext {
         self.root.connection()
     }
 
+    // Servo 0.9: без адаптера painter не регистрируется для WebGL
+    // («PainterSurfmanDetails not found»).
+    fn adapter(&self) -> Option<surfman::Adapter> {
+        self.root.adapter()
+    }
+
     fn create_texture(&self, surface: Surface) -> Option<(SurfaceTexture, u32, euclid::default::Size2D<i32>)> {
         self.root.create_texture(surface)
     }

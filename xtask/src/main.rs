@@ -12,7 +12,7 @@
 //! всё, что выше, из-за новых дат файлов.
 //!
 //! Правки — `patches/README.md`. Закрытые `cfg(target_os = "freeos")`
-//! действуют только на FossAi, остальные — везде.
+//! действуют только на freeos, остальные — везде.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -112,19 +112,19 @@ const SCRIPT_EDITS: &[Edit] = &[
         new: "                            if allowed { device.label.as_str() } else { \"\" },\n",
         count: 1,
     },
-    // `navigator.platform` на FossAi — как у Linux («Linux»): сайты
+    // `navigator.platform` на freeos — как у Linux («Linux»): сайты
     // определяют по нему платформу, и незнакомое имя только мешает им.
     Edit {
         file: "dom/navigator/navigatorinfo.rs",
         old: "#[cfg(any(target_os = \"android\", target_os = \"linux\", target_os = \"freebsd\"))]\npub(crate) fn Platform() -> DOMString {",
-        new: "// __obsos__ FossAi: как Linux — так сайтам понятнее.\n#[cfg(any(target_os = \"android\", target_os = \"linux\", target_os = \"freebsd\", target_os = \"freeos\"))]\npub(crate) fn Platform() -> DOMString {",
+        new: "// __obsos__ freeos: как Linux — так сайтам понятнее.\n#[cfg(any(target_os = \"android\", target_os = \"linux\", target_os = \"freebsd\", target_os = \"freeos\"))]\npub(crate) fn Platform() -> DOMString {",
         count: 1,
     },
     // Потоковая компиляция WebAssembly (`compileStreaming`,
     // `instantiateStreaming`) теряет начало тела: куски ответа, пришедшие до
     // вызова compileStreaming, уходят в обычный поток тела, а компилятор
     // получает файл с середины («failed to match magic number» — .NET/Blazor
-    // на web.pynop.online, 09.11.2026). Без обработчика потока SpiderMonkey
+    // у веб-приложения на Blazor). Без обработчика потока SpiderMonkey
     // не заводит эти функции, и загрузчики берут `arrayBuffer()`. Везде.
     Edit {
         file: "runtime/script_runtime.rs",
@@ -151,7 +151,7 @@ const SCRIPT_EDITS: &[Edit] = &[
     // IndexedDB: завершение транзакции могло встать в очередь дважды (отказ и
     // запроса, и фиксации), второе роняло браузер паникой
     // «clear_upgrade_transaction called but no upgrade transaction is set»
-    // (вход в Rupor на FossAi, 26.11.2026). Везде.
+    // (вход в веб-приложение). Везде.
     Edit {
         file: "dom/indexeddb/idbtransaction.rs",
         old: "            .queue(task!(send_abort_notification: move |cx| {\n                let this = this.root();\n",
@@ -173,13 +173,13 @@ const SCRIPT_EDITS: &[Edit] = &[
 ];
 
 const NET_EDITS: &[Edit] = &[
-    // FossAi: только HTTP/1.1. По HTTP/2 к одному CDN (github.githubassets.com)
-    // часть потоков на FossAi повисала: таблицы стилей оставались пустыми
+    // freeos: только HTTP/1.1. По HTTP/2 к одному CDN (github.githubassets.com)
+    // часть потоков на freeos повисала: таблицы стилей оставались пустыми
     // (09.11.2026). HTTP/1.1 — до шести соединений на сайт.
     Edit {
         file: "connector.rs",
         old: "        .enable_http1()\n        .enable_http2()\n        .wrap_connector(ProxyConnector::new());\n",
-        new: "        .enable_http1();\n    // __obsos__ FossAi: без HTTP/2 (patches/README.md).\n    #[cfg(not(target_os = \"freeos\"))]\n    let connector = connector.enable_http2();\n    let connector = connector.wrap_connector(ProxyConnector::new());\n",
+        new: "        .enable_http1();\n    // __obsos__ freeos: без HTTP/2 (patches/README.md).\n    #[cfg(not(target_os = \"freeos\"))]\n    let connector = connector.enable_http2();\n    let connector = connector.wrap_connector(ProxyConnector::new());\n",
         count: 1,
     },
 ];
@@ -221,27 +221,27 @@ const PAINT_EDITS: &[Edit] = &[
 ];
 
 const STORAGE_EDITS: &[Edit] = &[
-    // FossAi: localStorage и IndexedDB — SQLite в режиме WAL, а WAL берёт
+    // freeos: localStorage и IndexedDB — SQLite в режиме WAL, а WAL берёт
     // общую память файла `-shm` (mmap MAP_SHARED + блокировки байтов),
-    // которой на FossAi нет: SQLITE_IOERR_SHMOPEN на каждый доступ,
+    // которой на freeos нет: SQLITE_IOERR_SHMOPEN на каждый доступ,
     // localStorage не хранил ничего (25.11.2026, hw-log19). Журнал TRUNCATE;
     // исключительный режим блокировки перед ним — чтобы база, уже
     // переведённая в WAL, открылась без -shm.
     Edit {
         file: "shared/mod.rs",
         old: "pub const DB_INIT_PRAGMAS: [&str; 2] =\n    [\"PRAGMA journal_mode = WAL;\", \"PRAGMA encoding = 'UTF-16';\"];",
-        new: "#[cfg(not(target_os = \"freeos\"))]\npub const DB_INIT_PRAGMAS: [&str; 2] =\n    [\"PRAGMA journal_mode = WAL;\", \"PRAGMA encoding = 'UTF-16';\"];\n// __obsos__ FossAi: без WAL и общей памяти -shm (patches/README.md).\n#[cfg(target_os = \"freeos\")]\npub const DB_INIT_PRAGMAS: [&str; 3] = [\n    \"PRAGMA locking_mode = EXCLUSIVE;\",\n    \"PRAGMA journal_mode = TRUNCATE;\",\n    \"PRAGMA encoding = 'UTF-16';\",\n];",
+        new: "#[cfg(not(target_os = \"freeos\"))]\npub const DB_INIT_PRAGMAS: [&str; 2] =\n    [\"PRAGMA journal_mode = WAL;\", \"PRAGMA encoding = 'UTF-16';\"];\n// __obsos__ freeos: без WAL и общей памяти -shm (patches/README.md).\n#[cfg(target_os = \"freeos\")]\npub const DB_INIT_PRAGMAS: [&str; 3] = [\n    \"PRAGMA locking_mode = EXCLUSIVE;\",\n    \"PRAGMA journal_mode = TRUNCATE;\",\n    \"PRAGMA encoding = 'UTF-16';\",\n];",
         count: 1,
     },
 ];
 
-// Шрифты на FossAi: FreeType (как Linux/Android), список шрифтов — свой
+// Шрифты на freeos: FreeType (как Linux/Android), список шрифтов — свой
 // (patches/fonts/font_list.rs: обход /usr/share/fonts и таблицы name/OS2
 // через skrifa, без Fontconfig).
 const FONTS_TRAITS_EDITS: &[Edit] = &[Edit {
     file: "font_identifier.rs",
     old: "#[cfg(any(target_os = \"linux\", target_os = \"android\", target_os = \"freebsd\"))]\nmod platform {",
-    new: "// __obsos__ FossAi: FreeType, как Linux.\n#[cfg(any(target_os = \"linux\", target_os = \"android\", target_os = \"freebsd\", target_os = \"freeos\"))]\nmod platform {",
+    new: "// __obsos__ freeos: FreeType, как Linux.\n#[cfg(any(target_os = \"linux\", target_os = \"android\", target_os = \"freebsd\", target_os = \"freeos\"))]\nmod platform {",
     count: 1,
 }];
 
@@ -261,7 +261,7 @@ const FONTS_EDITS: &[Edit] = &[
     Edit {
         file: "platform/freetype/mod.rs",
         old: "mod library_handle;",
-        new: "// __obsos__ FossAi: свой список шрифтов — обход каталогов, без Fontconfig.\n#[cfg(target_os = \"freeos\")]\nmod freeos {\n    pub mod font_list;\n}\n#[cfg(target_os = \"freeos\")]\npub use self::freeos::font_list;\n\nmod library_handle;",
+        new: "// __obsos__ freeos: свой список шрифтов — обход каталогов, без Fontconfig.\n#[cfg(target_os = \"freeos\")]\nmod freeos {\n    pub mod font_list;\n}\n#[cfg(target_os = \"freeos\")]\npub use self::freeos::font_list;\n\nmod library_handle;",
         count: 1,
     },
 ];
@@ -485,17 +485,17 @@ const BINDINGS_EDITS: &[Edit] = &[
     },
 ];
 
-// obsos-media (звонки, docs/WEBRTC-FREEOS.md): OpenH264 под FossAi — как под
+// obsos-media (звонки, docs/CALLS.md): OpenH264 под freeos — как под
 // Linux (ELF, pthread; без nasm в сборщике — вариант на C).
 const OPENH264_EDITS: &[Edit] = &[Edit {
     file: "build.rs",
     old: "                \"linux\" => TargetOs::Linux,\n",
-    new: "                // __obsos__: FossAi - как Linux.\n                \"linux\" | \"freeos\" => TargetOs::Linux,\n",
+    new: "                // __obsos__: freeos - как Linux.\n                \"linux\" | \"freeos\" => TargetOs::Linux,\n",
     count: 1,
 }, Edit {
     file: "build.rs",
     old: "                \"\" => TargetEnv::NoEnv,\n",
-    new: "                // __obsos__: FossAi - newlib.\n                \"\" | \"newlib\" => TargetEnv::NoEnv,\n",
+    new: "                // __obsos__: freeos - newlib.\n                \"\" | \"newlib\" => TargetEnv::NoEnv,\n",
     count: 1,
 }, Edit {
     file: "upstream/codec/common/src/WelsThreadLib.cpp",
@@ -515,7 +515,7 @@ const OPENH264_EDITS: &[Edit] = &[Edit {
 }, Edit {
     file: "upstream/codec/common/src/WelsThreadLib.cpp",
     old: "#ifdef ANDROID_NDK\n#include <cpu-features.h>\n",
-    new: "#if defined(__freeos__) /* __obsos__: в libc FossAi нет usleep */\n#include <time.h>\nstatic inline int wels_freeos_usleep (unsigned long us) {\n  struct timespec ts = { (time_t) (us / 1000000), (long) ((us % 1000000) * 1000) };\n  return nanosleep (&ts, 0);\n}\n#define usleep wels_freeos_usleep\n#endif\n#ifdef ANDROID_NDK\n#include <cpu-features.h>\n",
+    new: "#if defined(__freeos__) /* __obsos__: в libc freeos нет usleep */\n#include <time.h>\nstatic inline int wels_freeos_usleep (unsigned long us) {\n  struct timespec ts = { (time_t) (us / 1000000), (long) ((us % 1000000) * 1000) };\n  return nanosleep (&ts, 0);\n}\n#define usleep wels_freeos_usleep\n#endif\n#ifdef ANDROID_NDK\n#include <cpu-features.h>\n",
     count: 1,
 }];
 
@@ -529,29 +529,29 @@ const CRATES: &[Krate] = &[
     },
         Krate {
             name: "servo-media-streams",
-            version: "0.8.0",
-            sha256: "6a36e094d79e768473b699e84513547521476529f5b2253dad9edf3a337dd116",
+            version: "0.9.0",
+            sha256: "85259b88f8e384491cfb7f29aba55ab122d8959b947492abb1517e8d55c37443",
             edits: STREAMS_EDITS,
             files: &[],
         },
         Krate {
             name: "servo-media-gstreamer",
-            version: "0.8.0",
-            sha256: "7bb5bc60a53436a224a57f23059a494bf84296119f1c6e8f5bbba8a2af3fa96f",
+            version: "0.9.0",
+            sha256: "582b954d15a032e9d06595c6d4d18de3a32e94cddb5abe52c316eae3c5fcf55f",
             edits: MEDIA_GST_EDITS,
             files: &[],
         },
         Krate {
             name: "servo-script-bindings",
-            version: "0.8.0",
-            sha256: "75f9bbcb6eb03e96610c1cbd9e71a26869874178e4f109a9a1c3f810bce88f81",
+            version: "0.9.0",
+            sha256: "09ad82fec7474c9eb617084276fa3e85ea10bbe33cd50e76b7c57f11b37eb423",
             edits: BINDINGS_EDITS,
             files: &[],
         },
         Krate {
             name: "servo",
-            version: "0.8.0",
-            sha256: "58a502704ce2fee976f20ee6192c575a3a77dfe844431f83cd4946da6e524985",
+            version: "0.9.0",
+            sha256: "5de0c1cc3153484a47e50d950e9e03c2b9137e38bb18914005bdb0b141973e4f",
             edits: SERVO_EDITS,
             files: &[],
         },
@@ -564,57 +564,57 @@ const CRATES: &[Krate] = &[
         },
         Krate {
             name: "servo-layout",
-            version: "0.8.0",
-            sha256: "02047fd51cca1b92cfd38bc4663c9f11f6ebf99cd2d5550bac507a0a2b77addc",
+            version: "0.9.0",
+            sha256: "14cae69b05fe40c703915e9ae7634e44979af661dcfe33df8ae0f82a0c1b04d1",
             edits: LAYOUT_EDITS,
             files: &[],
         },
     Krate {
         name: "servo-script",
-        version: "0.8.0",
-        sha256: "b6c3e52be4165b3f98b992f384156b049d30b769004a96cf52903ea27cd32f9b",
+        version: "0.9.0",
+        sha256: "3fc8f877264cb7ff9371003223bbca36fee826d06a0c5937c930af57f3c95208",
         edits: SCRIPT_EDITS,
         files: &[],
     },
     Krate {
         name: "servo-net",
-        version: "0.8.0",
-        sha256: "e274e25650db0dacd2a290d13f51effd12735c17d5448403c2c77fea530e034d",
+        version: "0.9.0",
+        sha256: "4e4a81cdfd98a2462d0aa61223048c4a33cced3839b14f63034b988c8173456f",
         edits: NET_EDITS,
         files: &[],
     },
     Krate {
         name: "servo-paint",
-        version: "0.8.0",
-        sha256: "06e4bddf028b69849fe310dfcbdc2707d0eaef1cdc49e48adad60bdffdcc703c",
+        version: "0.9.0",
+        sha256: "3064ec11d6b5f140d12acfc96b5eee186ec23a1c59b8b3c13a23df59354c11d8",
         edits: PAINT_EDITS,
         files: &[],
     },
     Krate {
         name: "servo-storage",
-        version: "0.8.0",
-        sha256: "346be02eac3b3be12d17a806b56076f2cb706adbe2aa1b3331964a77ec3a5856",
+        version: "0.9.0",
+        sha256: "2fc6c232d334f194f9f0bfbea355182a8c0b38348feee0ffdf6f526aeb8982df",
         edits: STORAGE_EDITS,
         files: &[],
     },
     Krate {
         name: "servo-fonts-traits",
-        version: "0.8.0",
-        sha256: "6ee68596af5e88e51cf5e9b8deda7243f706f7a0c6b697c5cd0231341dd1ffcf",
+        version: "0.9.0",
+        sha256: "3f8a7c001c743744f7a25f81cafbf0dea8848bb4fdbb6c4101ac8c30a0d87495",
         edits: FONTS_TRAITS_EDITS,
         files: &[],
     },
     Krate {
         name: "servo-fonts",
-        version: "0.8.0",
-        sha256: "908148cafdbb232f4ac59b6e0fb0ac8b31f97c80f1ad98beeddb4ed689cddae0",
+        version: "0.9.0",
+        sha256: "c6f04078b19855639a8226ebf47d02966f39e240f6c765941f68391872794763",
         edits: FONTS_EDITS,
         files: &[("patches/fonts/font_list.rs", "platform/freetype/freeos/font_list.rs")],
     },
 ];
 
 /// gaol — песочница процессов; у servo она под cfg по ОС (не Windows), а
-/// нужна только фиче `multiprocess`, которой у OBSOS нет. FossAi gaol не
+/// нужна только фиче `multiprocess`, которой у OBSOS нет. freeos gaol не
 /// знает (нет `platform::Operation`) — пустой крейт той же версии.
 const GAOL_TOML: &str = "[package]\nname = \"gaol\"\nversion = \"0.2.1\"\nedition = \"2018\"\ndescription = \"OBSOS: empty stand-in for gaol (sandboxing is only used by servo's multiprocess feature, which is off)\"\n";
 const GAOL_LIB: &str = "//! OBSOS: песочница gaol нужна только Servo с `multiprocess` (выключен) — пусто.\n";
@@ -703,15 +703,25 @@ fn vendor_crate(root: &Path, vendor: &Path, k: &Krate, check: bool) -> Result<()
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(&bytes[..]));
     archive.set_preserve_mtime(false);
     archive.unpack(vendor).map_err(|e| format!("{}: unpack: {e} ({:?})", k.name, std::error::Error::source(&e)))?;
-    for e in k.edits {
+    // Неподошедшие правки собираются все сразу (при переходе на новую версию
+    // Servo их обычно много), остальные накладываются.
+    let mut failed = Vec::new();
+    for (index, e) in k.edits.iter().enumerate() {
         let path = dir.join(e.file);
-        let text = std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            failed.push(format!("#{index} {}/{}: файла нет", k.name, e.file));
+            continue;
+        };
         // Архивы crates.io — с концами строк LF; правки — тоже.
         let found = text.matches(e.old).count();
         if found != e.count {
-            return Err(format!("{}/{}: правка найдена {found} раз(а), ждали {} — Servo поменялся?\n--- искали:\n{}", k.name, e.file, e.count, e.old));
+            failed.push(format!("#{index} {}/{}: найдено {found}, ждали {}\n--- искали:\n{}\n", k.name, e.file, e.count, e.old));
+            continue;
         }
         std::fs::write(&path, text.replace(e.old, e.new)).map_err(|err| err.to_string())?;
+    }
+    if !failed.is_empty() {
+        return Err(format!("{} {}: не подошли правки ({} из {}) — Servo поменялся?\n{}", k.name, k.version, failed.len(), k.edits.len(), failed.join("\n")));
     }
     for (from, to) in k.files {
         let dst = dir.join(to);
@@ -735,10 +745,17 @@ fn vendor(check: bool) -> Result<(), String> {
             std::fs::write(&p, text).map_err(|e| e.to_string())?;
         }
     }
+    let mut errors = Vec::new();
     for k in CRATES {
-        vendor_crate(&root, &vendor, k, check)?;
+        if let Err(e) = vendor_crate(&root, &vendor, k, check) {
+            errors.push(e);
+        }
     }
-    Ok(())
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n\n"))
+    }
 }
 
 fn main() -> ExitCode {

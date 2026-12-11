@@ -43,5 +43,5 @@ egui_glow.workspace = true
 freetype-sys = { version = "0.23", features = ["bundled"] }
 
 [lints.rust]
-# FossAi — своя цель `<арх>-unknown-freeos` (target_os = "freeos").
+# freeos — своя цель `<арх>-unknown-freeos` (target_os = "freeos").
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("freeos"))'] }

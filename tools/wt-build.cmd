@@ -1,5 +1,5 @@
 @echo off
-rem Сборка obsos.exe в рабочем дереве feat/freeos-webrtc (без GStreamer).
+rem Сборка obsos.exe в текущем рабочем дереве (без GStreamer).
 rem Аргументы передаются cargo build (например: --features native-media).
 cd /d %~dp0..
 set PATH=%USERPROFILE%\.cargo\bin;%PATH%

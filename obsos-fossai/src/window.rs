@@ -1,4 +1,4 @@
-//! Платформа FossAi для OBSOS: окно стола (`freeos_window_*` из libfreeos),
+//! Платформа freeos для OBSOS: окно стола (`freeos_window_*` из libfreeos),
 //! буфер обмена, пояс, запуск программ (`SYS_SPAWN`), окно выбора файла
 //! (`/bin/filedlg`) — договор `obsos_core::window`.
 
@@ -88,7 +88,7 @@ impl HostWindow for Window {
 
     fn next_event(&self) -> Option<WinEvent> {
         let mut ev = WinEvent::default();
-        // SAFETY: окно наше, структура — по договору user-abi `WinEvent`.
+        // SAFETY: окно наше, структура — по договору ABI `WinEvent`.
         (unsafe { freeos_window_event(self.id, &mut ev) } == 1).then_some(ev)
     }
 
@@ -152,14 +152,14 @@ const SPAWN_INHERIT: isize = -1;
 /// Нет такого вызова (`ERR_NO_SYSCALL`: ядро старше браузера).
 const ERR_NOSYS: isize = -2;
 
-/// Ловушка ядра FreeOS, как `freeos_syscall` в libc/freeos/freeos-syscall.h:
+/// Ловушка ядра freeos, как `freeos_syscall` в libc платформы:
 /// номер и три аргумента.
 ///
 /// # Safety
 /// Аргументы-адреса должны быть верны для вызова `number`.
 unsafe fn syscall3(number: usize, a0: usize, a1: usize, a2: usize) -> isize {
     let result: isize;
-    // SAFETY: договор ловушки FreeOS; адреса проверяет вызывающий.
+    // SAFETY: договор ловушки freeos; адреса проверяет вызывающий.
     unsafe {
         #[cfg(target_arch = "x86_64")]
         std::arch::asm!("int 0x80", inlateout("rax") number as isize => result,
@@ -219,7 +219,7 @@ const SYS_PIPE: usize = 39;
 const SYS_LAUNCH: usize = 40;
 const ERR_AGAIN: isize = -17;
 
-/// Аргумент `SYS_LAUNCH` (user-abi `Launch`): команда и концы каналов.
+/// Аргумент `SYS_LAUNCH` (ABI `Launch`): команда и концы каналов.
 #[repr(C)]
 struct Launch {
     command: u64,
@@ -243,7 +243,7 @@ fn close_fd(fd: isize) {
 /// Окно выбора файла системы (`/bin/filedlg`, 20.11): отдельная программа,
 /// модальная над окном браузера; запрос — строками `ключ\tзначение` в её
 /// стандартный ввод, ответ — строка `\x1efiledlg-answer\tok\tПУТЬ` в выводе
-/// (договор `user_progs::filedlg`). Каналы ядра неблокирующие — `poll` не
+/// (договор программы выбора файла). Каналы ядра неблокирующие — `poll` не
 /// ждёт.
 struct FileDialog {
     out: isize,
@@ -363,14 +363,14 @@ pub fn open_in_chromium(url: &str) -> Result<i64, i64> {
     spawn(&format!("/opt/debian/bin/bash {CHROMIUM} {safe}"))
 }
 
-/// Службы FossAi для оболочки.
+/// Службы freeos для оболочки.
 pub struct FossAi;
 
 /// Где пакет `obsos` ставит программу (`/opt/obsos`).
 const OBSOS: &str = "/opt/obsos/bin/obsos";
 
 impl Platform for FossAi {
-    /// Звонки без GStreamer: звук и экран FossAi (media.rs).
+    /// Звонки без GStreamer: звук и экран freeos (media.rs).
     fn media_devices(&self) -> Option<std::sync::Arc<dyn obsos_core::media::MediaDevices>> {
         Some(std::sync::Arc::new(crate::media::FossAiMedia))
     }

@@ -9,7 +9,7 @@
 //! * `turn` — клиент TURN (relay-кандидаты) поверх сокета соединения;
 //! * `backend` (возможность `servo`) — бэкенд servo-media: `install`.
 //!
-//! Решения и план — docs/WEBRTC-FREEOS.md.
+//! Решения и план — docs/CALLS.md.
 
 pub mod capture;
 pub mod codec;

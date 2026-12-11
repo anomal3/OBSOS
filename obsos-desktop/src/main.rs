@@ -1,7 +1,7 @@
 //! OBSOS для Windows и Linux: окно winit.
 //!
 //! Рисует всё `obsos-core`: видеокартой прямо в окно (Windows) или программно,
-//! как на FossAi, а кадр тогда показывает softbuffer; здесь только окно, перевод событий winit в события окна FossAi
+//! как на freeos, а кадр тогда показывает softbuffer; здесь только окно, перевод событий winit в события окна freeos
 //! (`obsos_core::window::WinEvent`) и службы системы (`platform.rs`).
 //!
 //! `obsos [--profile <имя>] [--private] [--console] [адрес]`
@@ -35,7 +35,7 @@ use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHand
 use winit::window::{CursorIcon, Window as WinitWindow, WindowAttributes, WindowId};
 
 /// Приёмник событий winit: события каждого окна копятся в своей очереди в
-/// кодировке окна FossAi; окна создаются по запросу из цикла событий.
+/// кодировке окна freeos; окна создаются по запросу из цикла событий.
 #[derive(Default)]
 struct Handler {
     /// Какое окно создать.
@@ -278,7 +278,7 @@ impl Queue {
                 let kind = if event.state == ElementState::Pressed { WIN_KEY } else { WIN_KEYUP };
                 let Some(mut code) = key_code(&event.logical_key, event.text.as_deref()) else { return };
                 let latin = latin(event.physical_key);
-                // Ctrl+буква — управляющий код, как у окна FossAi.
+                // Ctrl+буква — управляющий код, как у окна freeos.
                 if self.mods.control_key() && code < WIN_KEY_NAMED {
                     if let Some(c) = char::from_u32(latin).filter(char::is_ascii_lowercase) {
                         code = c as u32 - 'a' as u32 + 1;
@@ -360,6 +360,11 @@ impl DesktopWindow {
     /// Окно в общем цикле событий.
     fn on(shared: Rc<Shared>, title: &str, width: u32, height: u32, at: Option<(i32, i32)>) -> Option<DesktopWindow> {
         let mut attributes = WindowAttributes::default().with_title(title).with_inner_size(PhysicalSize::new(width, height)).with_window_icon(window_icon());
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attributes = attributes.with_taskbar_icon(window_icon());
+        }
         if let Some((x, y)) = at {
             attributes = attributes.with_position(PhysicalPosition::new(x, y));
         }

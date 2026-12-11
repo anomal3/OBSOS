@@ -2,7 +2,7 @@
 //!
 //! `obsos [--profile <имя>] [--sync-folder <папка>] [--private] [--env OBSOS_X=…] [адрес]`
 //!
-//! Окно даёт платформа (стол FossAi, winit на Windows/Linux), страницу рисует swgl (программный OpenGL, `swgl_ctx`),
+//! Окно даёт платформа (стол freeos, winit на Windows/Linux), страницу рисует swgl (программный OpenGL, `swgl_ctx`),
 //! оболочку — egui прямо в пиксели окна (`ui.rs`). Вкладки — `WebView`
 //! одного контекста swgl, видима только активная. Синхронизация (свой
 //! репозиторий GitHub/GitLab/Bitbucket с тегами-точками, Яндекс Диск, Google
@@ -572,9 +572,9 @@ fn move_tab(shell: &mut Shell, views: &mut Vec<View>, order: &mut Vec<u32>, gpu:
 /// (`window::install`) должны быть поставлены заранее.
 pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! {
     let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Warn));
-    // Дом должен быть записываемым (профиль, кеш и база Servo). На телефоне
-    // корень — FAT32 только на чтение, а записываемый том в памяти ядро
-    // монтирует в `/home`: туда, если в `HOME` писать нельзя.
+    // Дом должен быть записываемым (профиль, кеш и база Servo). Корень системы
+    // может быть только для чтения, а записываемый том в памяти
+    // смонтирован в `/home`: туда, если в `HOME` писать нельзя.
     let writable = |dir: &std::path::Path| std::fs::create_dir_all(dir.join(".config")).is_ok();
     if cfg!(target_os = "freeos") && !std::env::var_os("HOME").map(std::path::PathBuf::from).is_some_and(|home| writable(&home)) && writable(std::path::Path::new("/home")) {
         println!("browser: home /home (HOME is not writable)");
@@ -609,7 +609,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
             }
         } else if arg == "--env" {
             // `--env OBSOS_ИМЯ=значение`: переменная для проверок там, где
-            // окружения программам не передают (FossAi): OBSOS_MEDIA_TEST_TONE,
+            // окружения программам не передают (freeos): OBSOS_MEDIA_TEST_TONE,
             // OBSOS_MEDIA_AUTOALLOW, OBSOS_MEDIA_STATS. Только OBSOS_*.
             if let Some((name, value)) = args.next().and_then(|p| p.split_once('=').map(|(n, v)| (n.to_string(), v.to_string()))) {
                 if name.starts_with("OBSOS_") {
@@ -621,7 +621,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
         } else if arg == "--profile" {
             profile_name = args.next().unwrap_or_default();
         } else if arg == "--sync-folder" {
-            // Синхронизация в папку без панели — для стенда и для общей
+            // Синхронизация в папку без панели — для автоматических проверок и общей
             // папки (флешка, сетевой диск): площадка проверяется,
             // сохраняется в хранилище и включается, как из «Синхронизации».
             sync_folder = args.next();
@@ -696,11 +696,11 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
         println!("browser: obsos:// not registered");
     }
     let opts = servo::Opts { config_dir: Some(profile.servo_dir()), ..servo::Opts::default() };
-    // Узкий экран (телефон, 10.11): сайты отдают мобильную версию по
+    // Узкий экран (как у телефона): сайты отдают мобильную версию по
     // User-Agent, `<meta name=viewport>` учитывается, а страница рисуется
     // в масштабе 2 — 720 точек экрана это 360 CSS-пикселей, как у телефонов.
     let mut prefs = swgl_ctx::preferences();
-    // Ключи для поиска сбоев (10.11, телефон вставал на m.vk.com):
+    // Ключи для поиска сбоев (зависания на тяжёлых страницах):
     // `--no-jit` — JavaScript без JIT, `--no-offthread` — без фоновой
     // компиляции в отдельных потоках.
     if std::env::args().any(|a| a == "--no-jit") {
@@ -713,11 +713,11 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
         prefs.js_offthread_compilation_enabled = false;
         println!("browser: off-thread JS compilation off (--no-offthread)");
     }
-    // Телефонный режим — только на FossAi: узкое окно на настольной системе
+    // Телефонный режим — только на freeos: узкое окно на настольной системе
     // телефоном его не делает (страницы становились вдвое крупнее).
     if cfg!(target_os = "freeos") && window.width() < 800 {
         MOBILE.store(true, Ordering::Relaxed);
-        prefs.user_agent = String::from("Mozilla/5.0 (Android 10; Mobile; rv:153.0) Servo/0.8.0 Firefox/153.0");
+        prefs.user_agent = String::from("Mozilla/5.0 (Android 10; Mobile; rv:153.0) Servo/0.9.0 Firefox/153.0");
         prefs.viewport_meta_enabled = true;
         println!("browser: mobile mode (narrow screen)");
     }
@@ -774,7 +774,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
     }
     // Маски CSS (`mask-image`): значки рисует наша правка вёрстки Servo
     // (patches/README.md). Переключателя в настройках Servo нет — это Stylo.
-    // На FossAi не проверялось.
+    // На freeos не проверялось.
     if !cfg!(target_os = "freeos") {
         stylo_static_prefs::set_pref!("layout.css.masking.enabled", true);
     }
@@ -876,7 +876,16 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
             }
         }
         (None, None) => {
-            let home = shell.home_url();
+            // Самый первый запуск профиля (ещё нет ни сеанса, ни истории) —
+            // демонстрационная страница вместо пустой вкладки.
+            let first_run = !cfg!(target_os = "freeos")
+                && !shell.profile.dir.join("session.json").exists()
+                && shell.profile.history.is_empty()
+                && shell.profile.settings.home == "obsos://newtab";
+            let home = match url::Url::parse("obsos://demo") {
+                Ok(demo) if first_run => demo,
+                _ => shell.home_url(),
+            };
             shell.new_tab(home, window);
         }
     }
@@ -1193,7 +1202,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
                     let pressed = ev.kind == WIN_KEY;
                     mask = ev.x;
                     let (shift, ctrl, alt) = (mask & 1 != 0, mask & 2 != 0, mask & 4 != 0);
-                    // `y` — латинский знак физической клавиши (ядро, user-abi). По
+                    // `y` — латинский знак физической клавиши (ABI ядра). По
                     // нему, а не по коду, узнаются сочетания: Ctrl+H и
                     // Ctrl+Backspace приходят одним кодом 8, а Ctrl+буква в
                     // русской раскладке — латинской клавишей.
@@ -1518,7 +1527,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
                 shell.resize_all(window);
                 win.ui_due = Some(Instant::now());
             }
-            // Полоса загрузок внизу — только на FossAi (на неё целится стенд),
+            // Полоса загрузок внизу — только на freeos (на неё целятся проверки),
             // на настольных системах загрузки показывает список под кнопкой.
             // Сперва выезжает поверх страницы, затем страница становится на её
             // высоту ниже.

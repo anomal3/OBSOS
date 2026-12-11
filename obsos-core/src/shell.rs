@@ -252,9 +252,9 @@ impl Delegate {
 const SCRIPT_PREFIX: &str = "__obsos__:";
 
 /// A diagnostic line: to stdout (the terminal, scenarios) and to the kernel
-/// log (25.11: OBSOS started from the desktop has no terminal, and Roman's
-/// journal on the flash drive had not a single line of why web.pynop.online
-/// did not log in). The kernel takes a stderr write that starts with
+/// log (OBSOS started from the desktop has no terminal, so without this the
+/// system journal has not a single line of why a site did not log in).
+/// The kernel takes a stderr write that starts with
 /// `kmsg: ` into its log (`user::syscall::write`) — one write per line.
 pub fn klog(text: &str) {
     use std::io::Write;
@@ -521,7 +521,7 @@ try {
   }
 } catch(e) {}
 // Звонки: у RTCPeerConnection в Servo есть только старый addStream. Здесь то,
-// чем пользуются сайты (Rupor: addTrack до начала звонка, e.streams[0],
+// чем пользуются сайты (веб-мессенджеры: addTrack до начала звонка, e.streams[0],
 // connectionState). Смена дорожки на ходу (камера, экран) не поддерживается.
 try {
   var PC = window.RTCPeerConnection;
@@ -591,7 +591,7 @@ try {
 // Servo 0.8 не шлёт `change` текстовому полю, когда правку завершили (уход
 // фокуса, Enter), и Enter в поле формы ничего не отправляет (нет неявной
 // отправки). Blazor (`InputText` — `@bind` по `change`) так и не узнавал
-// набранного: вход на web.pynop.online отвечал «поле обязательно» (25.11).
+// набранного: форма входа веб-приложения на Blazor отвечала «поле обязательно».
 // Здесь — как в других браузерах: `change` при уходе фокуса и по Enter, если
 // значение изменилось с момента фокуса; Enter — щелчок по кнопке формы по
 // умолчанию (или отправка формы с одним полем), если сам Servo не отправил.
@@ -1581,6 +1581,8 @@ impl Shell {
             }
             // Экранной клавиатуры на ПК нет — поле и так получает клавиши.
             EmbedderControl::InputMethod(_) => return,
+            // Подсказки `title` (Servo 0.9) оболочка пока не показывает.
+            EmbedderControl::Tooltip(_) => return,
         };
         println!("browser: control shown");
     }

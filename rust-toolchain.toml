@@ -1,6 +1,6 @@
 [toolchain]
-# Та же ночная сборка, что у FossAi (сборщик fossai-builder): правки std под
-# FossAi привязаны к её rust-src, а Cargo.lock общий.
+# Ночная сборка закреплена: правки std для платформы freeos привязаны к её
+# rust-src, а Cargo.lock общий для всех платформ.
 channel = "nightly-2026-08-11"
 profile = "minimal"
 components = ["rust-src"]

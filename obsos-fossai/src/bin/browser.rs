@@ -1,4 +1,4 @@
-//! OBSOS на столе FossAi (`/opt/obsos/bin/obsos`).
+//! OBSOS на столе freeos (`/opt/obsos/bin/obsos`).
 
 use std::rc::Rc;
 

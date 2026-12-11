@@ -5,8 +5,8 @@
 //!     cargo run -p obsos-media --example loopback --release
 //!
 //! Через TURN: `OBSOS_LOOPBACK_TURN=host:port` и учётные данные - либо
-//! `OBSOS_LOOPBACK_TURN_SECRET=<секрет>` (REST, как coturn `use-auth-secret` у
-//! Rupor: логин «срок:obsos», пароль base64(HMAC-SHA1(секрет, логин))), либо
+//! `OBSOS_LOOPBACK_TURN_SECRET=<секрет>` (REST, как coturn `use-auth-secret`:
+//! логин «срок:obsos», пароль base64(HMAC-SHA1(секрет, логин))), либо
 //! `OBSOS_LOOPBACK_TURN_USER` / `OBSOS_LOOPBACK_TURN_PASS`; только relay-
 //! кандидаты (как iceTransportPolicy 'relay').
 

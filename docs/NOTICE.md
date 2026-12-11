@@ -1,16 +1,15 @@
 # OBSOS — авторство и лицензии сторонних компонентов
 
 Этот файл ставится вместе с браузером (`NOTICE.md` рядом с `obsos.exe`, на
-FossAi — `/opt/obsos/share/NOTICE.md`) и показывается на странице
-`obsos://licenses`, в «О программе» и в FossAi в «Параметры → О системе →
-Сторонние компоненты».
+платформе freeos — `/opt/obsos/share/NOTICE.md`) и показывается на странице
+`obsos://licenses` и в «О программе».
 
 Свой код OBSOS — © 2026 Roman <anomal3@yandex.ru>, на выбор под лицензией
 MIT или Apache-2.0 (`MIT OR Apache-2.0`, файлы `LICENSE-MIT` и
 `LICENSE-APACHE`). Компоненты ниже остаются под своими лицензиями; файлы под
 MPL-2.0 сохраняют свой заголовок с лицензией (MPL действует пофайлово):
 
-* `patches/fonts/font_list.rs` — список шрифтов FossAi, вставляется в крейт
+* `patches/fonts/font_list.rs` — список шрифтов для платформы freeos, вставляется в крейт
   Servo `servo-fonts`, MPL-2.0;
 * правки крейтов Servo, которые `cargo xtask vendor` вносит в `vendor/`
   (`xtask/src/main.rs`, `patches/README.md`), — на тех же условиях MPL-2.0,
@@ -20,9 +19,7 @@ MPL-2.0 сохраняют свой заголовок с лицензией (MP
   MIT или Apache-2.0, со своими файлами лицензий.
 
 Исходники OBSOS вместе со всеми правками сторонних компонентов:
-https://github.com/anomal3/OBSOS. Правки C/C++ и сборки под FossAi
-(`ports/servo/mozjs/freeos.patch` и т. п.):
-https://github.com/anomal3/FreeOpenSourceSystemAI
+https://github.com/anomal3/OBSOS
 
 | Компонент | Авторы | Лицензия |
 |---|---|---|
@@ -52,16 +49,8 @@ https://github.com/anomal3/FreeOpenSourceSystemAI
 | **OpenH264** (из исходников, крейты `openh264`, `openh264-sys2`) — H.264 в `obsos-media` | © Cisco Systems; © Ralf Biedert (обёртки) | BSD-2-Clause |
 | **GStreamer** и его плагины — видео и звук (только сборка с фичей `video`; DLL рядом с программой) | © GStreamer и участники | LGPL-2.1-or-later (отдельные библиотеки динамически; плагины — по своим лицензиям) |
 
-Правки FossAi в SpiderMonkey (ОС `freeos` в сборке, `getentropy()` для
-случайности, видимость символов) лежат открыто в репозитории FossAi,
-`ports/servo/mozjs/freeos.patch`, и распространяются на тех же условиях
-MPL-2.0, что и исправленные файлы.
-
 Текст MPL-2.0: https://mozilla.org/MPL/2.0/
 Текст Unicode License v3: https://www.unicode.org/license.txt
-
-Правка FossAi в AWS-LC (случайность через `getentropy()`) делается при
-сборке под FossAi — `ports/servo/builder/patch-crates.sh` (репозиторий FossAi).
 
 Список пополняется вместе с зависимостями движка: каждая новая библиотека
 в пакете `servo` — строка здесь.

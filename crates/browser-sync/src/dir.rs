@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Виталий Ардашов, Роман Кощеев
-// Этот файл является частью FreeOpenSourceSystemAI.
+// Этот файл является частью OBSOS.
 // Программа распространяется на условиях GNU General Public License v3.
 
 //! `DirStore` — хранилище синхронизации в каталоге файловой системы.
@@ -93,7 +93,7 @@ impl Store for DirStore {
             let mut f = fs::File::create(&tmp)?;
             f.write_all(data.as_bytes())?;
             // Сброс на диск — по возможности: не на каждой ОС есть fsync
-            // (FreeOS), а данные уже записаны; ошибка здесь потеряла бы
+            // (freeos), а данные уже записаны; ошибка здесь потеряла бы
             // операцию в памяти, хотя на диске она есть.
             let _ = f.sync_all();
         }
@@ -105,7 +105,7 @@ impl Store for DirStore {
         if let Some(dir) = full.parent() {
             fs::create_dir_all(dir)?;
         }
-        // Не `append(true)`: родной libc FreeOS не знает `O_APPEND` (ENOSYS).
+        // Не `append(true)`: родной libc freeos не знает `O_APPEND` (ENOSYS).
         // Свой журнал пишет только своё устройство и один процесс — запись
         // «в конец» через seek равносильна дозаписи.
         let mut f = fs::OpenOptions::new().create(true).write(true).truncate(false).open(full)?;

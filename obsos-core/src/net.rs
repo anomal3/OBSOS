@@ -340,7 +340,7 @@ impl Opened {
     }
 }
 
-pub const USER_AGENT: &str = "Mozilla/5.0 (X11; FreeOS) OBSOS/0.1";
+pub const USER_AGENT: &str = "Mozilla/5.0 OBSOS/0.1";
 
 /// Открыть адрес для скачивания: GET, перенаправления (до шести; куки — только
 /// тому же серверу), заголовки ответа. Тело не читается.

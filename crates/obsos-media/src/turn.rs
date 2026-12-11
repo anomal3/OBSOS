@@ -680,7 +680,7 @@ fn tid() -> [u8; 12] {
     out
 }
 
-// --- SHA-1, HMAC-SHA1, MD5 (без зависимостей: одинаково на Windows и FossAi) ---
+// --- SHA-1, HMAC-SHA1, MD5 (без зависимостей: одинаково на Windows и freeos) ---
 
 pub fn sha1(data: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] = [0x6745_2301, 0xEFCD_AB89, 0x98BA_DCFE, 0x1032_5476, 0xC3D2_E1F0];
@@ -817,12 +817,12 @@ mod tests {
 
     #[test]
     fn parse_lines() {
-        let s = TurnServer::parse("turn://1700000000%3Aroman:abc%2Fdef%3D@88.214.54.202:3478?transport=udp").unwrap();
-        assert_eq!((s.host.as_str(), s.port, s.username.as_str(), s.password.as_str()), ("88.214.54.202", 3478, "1700000000:roman", "abc/def="));
+        let s = TurnServer::parse("turn://1700000000%3Auser:abc%2Fdef%3D@203.0.113.10:3478?transport=udp").unwrap();
+        assert_eq!((s.host.as_str(), s.port, s.username.as_str(), s.password.as_str()), ("203.0.113.10", 3478, "1700000000:user", "abc/def="));
         assert!(TurnServer::parse("turn://u:p@h:3478?transport=tcp").is_err());
         assert!(TurnServer::parse("turns://u:p@h:5349").is_err());
         assert_eq!(TurnServer::parse("turn://u:p@example.org").unwrap().port, 3478);
-        assert!(!format!("{s:?}").contains("roman"));
+        assert!(!format!("{s:?}").contains("user"));
     }
 
     /// Обмен с «сервером» в памяти: 401 → Allocate с MESSAGE-INTEGRITY →

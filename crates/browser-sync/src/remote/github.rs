@@ -149,7 +149,7 @@ impl GitHub<'_> {
                 send_ok(self.http, &self.req("POST", &self.repo_path("/git/refs")).json(&body), "создание ветки")?;
             }
             None => {
-                let text = "# OBSOS\n\nЗакладки, история и настройки браузера OBSOS (FreeOS): журналы устройств в `devices/`.\n";
+                let text = "# OBSOS\n\nЗакладки, история и настройки браузера OBSOS: журналы устройств в `devices/`.\n";
                 let body = obj(alloc::vec![
                     ("message", s("OBSOS: начало синхронизации")),
                     ("content", s(&b64_encode(text.as_bytes()))),

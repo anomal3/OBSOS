@@ -2,14 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! System font list for FreeOS (ROADMAP N5, 08.11.2026).
+//! System font list for the freeos platform.
 //!
-//! Written for FreeOS after the shape of Servo's Android `font_list.rs`: no
+//! Written for freeos after the shape of Servo's Android `font_list.rs`: no
 //! Fontconfig (it would need `dlopen` and `/etc/fonts` configuration). Fonts
 //! are found by walking the font directories once and reading each file's own
 //! `name` and `OS/2` tables with `skrifa` (family, weight, width, style).
 //! Copied into `components/fonts/platform/freetype/freeos/font_list.rs` by
-//! `ports/servo/builder/patch-crates.sh`.
+//! `cargo xtask vendor`.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -26,7 +26,7 @@ use style::values::computed::{FontStyle, FontWeight, FontWidth};
 
 use crate::{FallbackFontSelectionOptions, FontIdentifier, LowercaseFontFamilyName};
 
-/// Where FreeOS keeps fonts: the system set (`/usr/share/fonts`, DejaVu and
+/// Where freeos keeps fonts: the system set (`/usr/share/fonts`, DejaVu and
 /// the desktop's fonts) and fonts a user installs.
 const FONT_DIRS: &[&str] = &["/usr/share/fonts", "/usr/local/share/fonts"];
 

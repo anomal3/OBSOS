@@ -40,7 +40,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 
 # Плагины, которые Servo ищет рядом с программой.
 $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
-$plugins = @(Get-ChildItem (Join-Path $repo 'vendor\servo-0.8.0\gstreamer_plugin_lists\*') |
+$plugins = @(Get-ChildItem (Join-Path $repo 'vendor\servo-0.9.0\gstreamer_plugin_lists\*') |
     Where-Object { $_.Name -in 'common.rs.in', 'windows.rs.in' } |
     ForEach-Object { [regex]::Matches((Get-Content $_.FullName -Raw), '"([^"]+)"') | ForEach-Object { "$($_.Groups[1].Value).dll" } } |
     Sort-Object -Unique)
