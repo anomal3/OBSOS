@@ -493,7 +493,7 @@ fn open_view(shell: &mut Shell, views: &mut Vec<View>, order: &mut Vec<u32>, gpu
     let gpu = gpu?;
     let source = &views[like];
     let (width, height) = (source.window.width(), source.window.height());
-    let window = source.window.open_window("OBSOS — Браузер", width, height, at)?;
+    let window = source.window.open_window(crate::i18n::t("OBSOS — Браузер", "OBSOS — Browser"), width, height, at)?;
     let (_, handle) = window.gl_handles()?;
     let surface = match gpu.add_window(handle, dpi::PhysicalSize::new(window.width(), window.height())) {
         Ok(surface) => surface,
@@ -630,7 +630,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
         }
     }
     let (width, height) = size.unwrap_or((1024, 700));
-    let Some(window_rc) = open_window(if private { "OBSOS — Инкогнито" } else { "OBSOS — Браузер" }, width, height) else {
+    let Some(window_rc) = open_window(if private { crate::i18n::t("OBSOS — Инкогнито", "OBSOS — Incognito") } else { crate::i18n::t("OBSOS — Браузер", "OBSOS — Browser") }, width, height) else {
         std::process::exit(1);
     };
     let window: &Window = &*window_rc;
@@ -648,6 +648,8 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
     }
     crate::logs::set_private(private);
     let profile = if private { Profile::open_private() } else { Profile::open(&profile_name) };
+    // Язык — сразу, чтобы первые подсказки и окна были на нём.
+    crate::i18n::apply(&profile.settings.language);
     let blocker = Rc::new(RefCell::new(blocker::Blocker::load(&profile.dir, profile.settings.block_ads)));
     let downloads = Rc::new(downloads::Downloads::new());
     println!("browser: profile {} ({}), device {}", profile.name, profile.dir.display(), profile.settings.device);
@@ -847,7 +849,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
     if gpu_failed {
         shell.profile.settings.gpu = false;
         shell.profile.save_settings();
-        shell.toast("Прошлый запуск с видеокартой не удался — выключено в «Настройки → Поиск и запуск»");
+        shell.toast(crate::i18n::t("Прошлый запуск с видеокартой не удался — выключено в «Настройки → Поиск и запуск»", "The last launch with GPU acceleration failed — it has been turned off in Settings → Search and startup"));
     }
     let mut gpu_mark = shell.gpu_active.then(|| shell.profile.dir.join(GPU_MARK));
     shell.apply_download_settings();
@@ -855,6 +857,7 @@ pub fn run(open_window: impl FnOnce(&str, u32, u32) -> Option<Rc<Window>>) -> ! 
         let key = v.sync_key;
         shell.profile.reload_logins(&key);
     }
+    crate::i18n::apply(&shell.profile.settings.language);
     shell.update_page_data();
     // Новые версии раздачи (Windows): проверка в фоне, установка по кнопке.
     crate::update::start(shell.profile.settings.check_updates && !shell.profile.private, wake.clone());

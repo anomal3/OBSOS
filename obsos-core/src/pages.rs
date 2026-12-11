@@ -99,10 +99,15 @@ form button{{border-radius:0 4px 4px 0;margin:0}}\
 
 fn page(d: &PageData, title: &str, body: &str) -> String {
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{}</title><style>{}</style></head><body><div class=\"wrap\">{body}</div></body></html>",
+        "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{}</title><style>{}</style></head><body><div class=\"wrap\">{body}</div></body></html>",
+        crate::i18n::code(),
         escape(title),
         style(d)
     )
+}
+
+fn limits() -> &'static str {
+    crate::i18n::t(LIMITS, LIMITS_EN)
 }
 
 const LIMITS: &str = "<ul>\
@@ -116,6 +121,18 @@ OBSOS говорит об этом прямо на такой странице �
 сайты со сложными формами на JavaScript могут её не заметить.</li>\
 <li>Servo молод: возможны поломанная вёрстка, отсутствующие API и сайты, не принимающие его User-Agent. \
 Для них — «Открыть в Chromium» в меню.</li></ul>";
+
+const LIMITS_EN: &str = "<ul>\
+<li><b>Streaming video</b> (YouTube and the like) doesn't work: it needs Media Source Extensions, which Servo doesn't have \
+(regular videos and audio play in the Windows build with GStreamer). \
+OBSOS says so right on such a page and offers to open it in Chromium.</li>\
+<li><b>WebGL</b> works only on Windows with a graphics card. On Windows pages are drawn by the GPU (can be turned off in settings); on freeos, by the CPU (swgl).</li>\
+<li><b>Extensions</b> aren't supported by the engine; use user scripts and styles instead \
+(<code>~/.config/obsos/&lt;profile&gt;/userscripts/*.js</code>, <code>*.css</code>).</li>\
+<li><b>Password autofill</b> works through a script in the page (it catches form submission and fills in fields) and for HTTP sign-in; \
+sites with complex JavaScript forms may not notice it.</li>\
+<li>Servo is young: expect broken layouts, missing APIs and sites that reject its User-Agent. \
+For those, use “Open in Chromium” in the menu.</li></ul>";
 
 /// Первый запуск: что это за браузер и что в нём попробовать.
 fn demo(d: &PageData) -> String {
@@ -137,8 +154,27 @@ fn demo(d: &PageData) -> String {
 <li><code>F12</code> — инструменты разработчика</li></ul></div>\
 <div class=\"card\"><b>Чего пока нет:</b> потокового видео (YouTube), расширений; звонки в разработке. \
 Движок молодой — часть сайтов выглядит не так, как в Chrome и Firefox.</div>\
-<a class=\"btn\" href=\"obsos://newtab\">Начать</a><a class=\"btn plain\" href=\"obsos://about\">О программе</a>\
-<script>(function(){var c=document.getElementById('gl'),g=c.getContext('webgl');\
+<a class=\"btn\" href=\"obsos://newtab\">Начать</a><a class=\"btn plain\" href=\"obsos://about\">О программе</a>";
+    let body_en = "<h1>OBSOS</h1><p class=\"sub\">A browser built on the Servo engine. Early version — welcome.</p>\
+<div class=\"card\"><b>Live graphics (WebGL)</b><br>\
+<canvas id=\"gl\" width=\"700\" height=\"220\" style=\"width:100%;margin-top:10px;border-radius:6px\"></canvas>\
+<span id=\"nogl\" class=\"small\" hidden>WebGL isn't available here (CPU rendering).</span></div>\
+<h2>Things to try</h2>\
+<div class=\"tiles\">\
+<a href=\"https://threejs.org/examples/#webgl_animation_keyframes\"><b>3D scene</b><span>threejs.org</span></a>\
+<a href=\"https://en.wikipedia.org/\"><b>Wikipedia</b><span>en.wikipedia.org</span></a>\
+<a href=\"https://servo.org/\"><b>Servo engine</b><span>servo.org</span></a>\
+<a href=\"https://github.com/anomal3/OBSOS\"><b>Source code</b><span>github.com</span></a>\
+</div>\
+<div class=\"card\"><b>Handy shortcuts</b><ul>\
+<li><code>Ctrl+T</code> — new tab, <code>Ctrl+W</code> — close it</li>\
+<li>Drag a tab out with the mouse to make a separate window, and drag it back</li>\
+<li><code>Ctrl</code> + mouse wheel — page zoom</li>\
+<li><code>F12</code> — developer tools</li></ul></div>\
+<div class=\"card\"><b>Not there yet:</b> streaming video (YouTube), extensions; calls are in progress. \
+The engine is young — some sites look different than in Chrome and Firefox.</div>\
+<a class=\"btn\" href=\"obsos://newtab\">Get started</a><a class=\"btn plain\" href=\"obsos://about\">About</a>";
+    let script = "<script>(function(){var c=document.getElementById('gl'),g=c.getContext('webgl');\
 if(!g){c.hidden=true;document.getElementById('nogl').hidden=false;return;}\
 function sh(t,s){var o=g.createShader(t);g.shaderSource(o,s);g.compileShader(o);return o;}\
 var p=g.createProgram();\
@@ -152,16 +188,17 @@ g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);\
 var a=g.getAttribLocation(p,'a');g.enableVertexAttribArray(a);g.vertexAttribPointer(a,2,g.FLOAT,false,0,0);\
 var t=g.getUniformLocation(p,'t');\
 (function frame(ms){g.uniform1f(t,(ms||0)/900);g.drawArrays(g.TRIANGLES,0,3);requestAnimationFrame(frame);})();})();</script>";
-    page(d, "Добро пожаловать в OBSOS", body)
+    let body = format!("{}{script}", crate::i18n::t(body, body_en));
+    page(d, crate::i18n::t("Добро пожаловать в OBSOS", "Welcome to OBSOS"), &body)
 }
 
 fn newtab(d: &PageData) -> String {
     let mut tiles = String::new();
     let defaults = [
         ("https://servo.org/", "Servo"),
-        ("https://ru.wikipedia.org/", "Википедия"),
+        (crate::i18n::t("https://ru.wikipedia.org/", "https://en.wikipedia.org/"), crate::i18n::t("Википедия", "Wikipedia")),
         ("https://github.com/", "GitHub"),
-        ("https://www.openstreetmap.org/", "Карты"),
+        ("https://www.openstreetmap.org/", crate::i18n::t("Карты", "Maps")),
         ("https://example.com/", "Example"),
     ];
     let marks: Vec<(String, String)> = if d.bookmarks.is_empty() {
@@ -174,8 +211,11 @@ fn newtab(d: &PageData) -> String {
         let title = if title.trim().is_empty() { host.clone() } else { title.clone() };
         tiles.push_str(&format!("<a href=\"{}\"><b>{}</b><span>{}</span></a>", escape(url), escape(&title), escape(&host)));
     }
-    tiles.push_str("<a href=\"obsos://about\"><b>О программе</b><span>obsos://about</span></a>");
-    let body = format!(
+    tiles.push_str(crate::i18n::t(
+        "<a href=\"obsos://about\"><b>О программе</b><span>obsos://about</span></a>",
+        "<a href=\"obsos://about\"><b>About</b><span>obsos://about</span></a>",
+    ));
+    let body = crate::tf!(
         "<h1>OBSOS</h1><p class=\"sub\">Open Browser for System Open Source</p>\
 <p id=\"hello\" style=\"font-size:20px;margin:0 0 18px\">Привет!</p>\
 <form action=\"{action}\" method=\"get\"><input name=\"{field}\" placeholder=\"Поиск: {engine}\" autofocus><button>Найти</button></form>\
@@ -183,15 +223,22 @@ fn newtab(d: &PageData) -> String {
 <p class=\"small\"><a href=\"obsos://about\">О программе</a> · <a href=\"obsos://licenses\">Лицензии</a></p>\
 <script>var h=new Date().getHours();document.getElementById('hello').textContent=\
 (h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер')+'!';</script>",
+        "<h1>OBSOS</h1><p class=\"sub\">Open Browser for System Open Source</p>\
+<p id=\"hello\" style=\"font-size:20px;margin:0 0 18px\">Hello!</p>\
+<form action=\"{action}\" method=\"get\"><input name=\"{field}\" placeholder=\"Search with {engine}\" autofocus><button>Search</button></form>\
+<div class=\"tiles\">{tiles}</div>\
+<p class=\"small\"><a href=\"obsos://about\">About</a> · <a href=\"obsos://licenses\">Licenses</a></p>\
+<script>var h=new Date().getHours();document.getElementById('hello').textContent=\
+(h<5?'Hello':h<12?'Good morning':h<18?'Good afternoon':'Good evening')+'!';</script>",
         action = escape(&d.search_action),
         field = escape(&d.search_field),
         engine = escape(&d.search_title),
     );
-    page(d, "Новая вкладка", &body)
+    page(d, crate::i18n::t("Новая вкладка", "New tab"), &body)
 }
 
 fn about(d: &PageData) -> String {
-    let body = format!(
+    let body = crate::tf!(
         "<h1>OBSOS</h1><p class=\"sub\">Open Browser for System Open Source · версия {}</p>\
 <div class=\"card\"><b>Движок</b> — Servo {} (© The Servo Project Developers, <a href=\"https://servo.org\">servo.org</a>, MPL-2.0); \
 JavaScript — SpiderMonkey, рисование — WebRender: видеокартой или swgl на процессоре (© Mozilla, MPL-2.0).<br>\
@@ -201,11 +248,22 @@ JavaScript — SpiderMonkey, рисование — WebRender: видеокар�
 <h2>Синхронизация</h2><div class=\"card\">Закладки, история, оформление и пароли — в ваш репозиторий GitHub, GitLab или Bitbucket \
 (каждая синхронизация — коммит, точки — теги, к ним можно откатиться) или на Яндекс Диск, Google Диск, WebDAV, в папку. \
 Пароли шифруются на устройстве (Argon2id + XChaCha20-Poly1305): площадка видит только шифротекст.</div>\
-<h2>Чего движок пока не умеет</h2><div class=\"card\">{LIMITS}</div>",
+<h2>Чего движок пока не умеет</h2><div class=\"card\">{limits}</div>",
+        "<h1>OBSOS</h1><p class=\"sub\">Open Browser for System Open Source · version {}</p>\
+<div class=\"card\"><b>Engine</b> — Servo {} (© The Servo Project Developers, <a href=\"https://servo.org\">servo.org</a>, MPL-2.0); \
+JavaScript — SpiderMonkey, rendering — WebRender: on the GPU or with swgl on the CPU (© Mozilla, MPL-2.0).<br>\
+<b>Design</b> — based on Zervo, © Goddv, \
+<a href=\"https://github.com/Goddv/Zervo\">github.com/Goddv/Zervo</a> (MPL-2.0).<br>\
+MPL-2.0 text — <a href=\"https://mozilla.org/MPL/2.0/\">mozilla.org/MPL/2.0</a>; all components — <a href=\"obsos://licenses\">licenses</a>.</div>\
+<h2>Sync</h2><div class=\"card\">Bookmarks, history, themes and passwords go to your GitHub, GitLab or Bitbucket repository \
+(every sync is a commit, restore points are tags you can roll back to) or to Yandex Disk, Google Drive, WebDAV or a folder. \
+Passwords are encrypted on the device (Argon2id + XChaCha20-Poly1305): the service only sees ciphertext.</div>\
+<h2>What the engine can't do yet</h2><div class=\"card\">{limits}</div>",
         env!("CARGO_PKG_VERSION"),
-        "0.8"
+        "0.8",
+        limits = limits()
     );
-    page(d, "О программе OBSOS", &body)
+    page(d, crate::i18n::t("О программе OBSOS", "About OBSOS"), &body)
 }
 
 /// Маленький Markdown: заголовки, списки, код, ссылки, жирный, абзацы.
@@ -432,46 +490,72 @@ fn view_file(d: &PageData, path: &str) -> (u16, String) {
             };
             (200, page(d, name, &body))
         }
-        Err(e) => (404, page(d, "Файл не найден", &format!("<h1>Файл не открылся</h1><div class=\"card\">{shown}: {}</div>", escape(&e.to_string())))),
+        Err(e) => (
+            404,
+            page(
+                d,
+                crate::i18n::t("Файл не найден", "File not found"),
+                &crate::tf!(
+                    "<h1>Файл не открылся</h1><div class=\"card\">{shown}: {}</div>",
+                    "<h1>Couldn't open the file</h1><div class=\"card\">{shown}: {}</div>",
+                    escape(&e.to_string())
+                ),
+            ),
+        ),
     }
 }
 
 fn chromium_button(d: &PageData, url: &str) -> String {
     if d.chromium {
-        format!("<a class=\"btn\" href=\"obsos://action/chromium?url={}\">Открыть в Chromium</a>", enc(url))
+        crate::tf!(
+            "<a class=\"btn\" href=\"obsos://action/chromium?url={}\">Открыть в Chromium</a>",
+            "<a class=\"btn\" href=\"obsos://action/chromium?url={}\">Open in Chromium</a>",
+            enc(url)
+        )
     } else {
-        String::from("<span class=\"small\">Chromium не установлен — его можно поставить пакетом в «Пакетах».</span>")
+        String::from(crate::i18n::t(
+            "<span class=\"small\">Chromium не установлен — его можно поставить пакетом в «Пакетах».</span>",
+            "<span class=\"small\">Chromium isn't installed — you can add it as a package in “Packages”.</span>",
+        ))
     }
 }
 
 fn crashed(d: &PageData, url: &str, reason: &str) -> String {
-    let body = format!(
+    let body = crate::tf!(
         "<h1>Страница упала</h1><p class=\"sub\">{}</p><div class=\"card\">Движок Servo не справился с этой страницей и остановил её \
 (вместо того чтобы показывать замёрзшую картинку). Причина: <code>{}</code></div>\
 <a class=\"btn\" href=\"{}\">Открыть снова</a>{}<a class=\"btn plain\" href=\"obsos://newtab\">Новая вкладка</a>",
+        "<h1>This page crashed</h1><p class=\"sub\">{}</p><div class=\"card\">The Servo engine couldn't handle this page and stopped it \
+(instead of showing a frozen picture). Reason: <code>{}</code></div>\
+<a class=\"btn\" href=\"{}\">Reload</a>{}<a class=\"btn plain\" href=\"obsos://newtab\">New tab</a>",
         escape(url),
-        escape(if reason.is_empty() { "неизвестна" } else { reason }),
+        escape(if reason.is_empty() { crate::i18n::t("неизвестна", "unknown") } else { reason }),
         escape(url),
         chromium_button(d, url)
     );
-    page(d, "Страница упала", &body)
+    page(d, crate::i18n::t("Страница упала", "Page crashed"), &body)
 }
 
 fn unsupported(d: &PageData, url: &str, what: &str) -> String {
     let explain = match what {
-        "MediaSource" => "Сайт показывает видео через <b>Media Source Extensions</b> (потоковое видео: YouTube и подобные). В движке Servo этого пока нет — обычное и локальное видео играет, потоковое нет.",
-        "content-type" => "Servo не умеет показывать файлы этого типа.",
-        _ => "Странице нужно то, чего в движке Servo пока нет.",
+        "MediaSource" => crate::i18n::t(
+            "Сайт показывает видео через <b>Media Source Extensions</b> (потоковое видео: YouTube и подобные). В движке Servo этого пока нет — обычное и локальное видео играет, потоковое нет.",
+            "The site plays video through <b>Media Source Extensions</b> (streaming video: YouTube and the like). The Servo engine doesn't support this yet — regular and local videos play, streaming doesn't.",
+        ),
+        "content-type" => crate::i18n::t("Servo не умеет показывать файлы этого типа.", "Servo can't display files of this type."),
+        _ => crate::i18n::t("Странице нужно то, чего в движке Servo пока нет.", "This page needs something the Servo engine doesn't have yet."),
     };
-    let body = format!(
+    let body = crate::tf!(
         "<h1>Здесь Servo не справится</h1><p class=\"sub\">{}</p><div class=\"card\">{explain}<br><span class=\"small\">Не хватает: <code>{}</code></span></div>\
 {}<a class=\"btn plain\" href=\"obsos://action/force?url={}\">Всё равно открыть здесь</a>",
+        "<h1>Servo can't handle this page</h1><p class=\"sub\">{}</p><div class=\"card\">{explain}<br><span class=\"small\">Missing: <code>{}</code></span></div>\
+{}<a class=\"btn plain\" href=\"obsos://action/force?url={}\">Open here anyway</a>",
         escape(url),
         escape(what),
         chromium_button(d, url),
         enc(url)
     );
-    page(d, "Не поддерживается", &body)
+    page(d, crate::i18n::t("Не поддерживается", "Not supported"), &body)
 }
 
 /// Страница для адреса `obsos://…`: (код, HTML).
@@ -485,7 +569,18 @@ pub fn render(d: &PageData, url: &url::Url) -> (u16, String) {
         "view" => view_file(d, &query(url, "path")),
         "crashed" => (200, crashed(d, &query(url, "url"), &query(url, "reason"))),
         "unsupported" => (200, unsupported(d, &query(url, "url"), &query(url, "what"))),
-        other => (404, page(d, "Нет такой страницы", &format!("<h1>Нет такой страницы</h1><div class=\"card\">obsos://{}</div>", escape(other)))),
+        other => (
+            404,
+            page(
+                d,
+                crate::i18n::t("Нет такой страницы", "Page not found"),
+                &crate::tf!(
+                    "<h1>Нет такой страницы</h1><div class=\"card\">obsos://{}</div>",
+                    "<h1>Page not found</h1><div class=\"card\">obsos://{}</div>",
+                    escape(other)
+                ),
+            ),
+        ),
     }
 }
 

@@ -17,6 +17,8 @@ use std::time::Duration;
 use browser_sync::json::{self, Value};
 use browser_sync::remote::{Http, Request};
 
+use crate::i18n::t;
+
 const REPO: &str = "anomal3/OBSOS";
 const CHECK_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 
@@ -127,10 +129,10 @@ fn check() -> Result<Option<State>, String> {
         .header("Accept", "application/vnd.github+json");
     let response = crate::net::Client.send(&request)?;
     if response.status != 200 {
-        return Err(format!("GitHub ответил {}", response.status));
+        return Err(crate::tf!("GitHub ответил {}", "GitHub returned {}", response.status));
     }
-    let release = json::parse(&String::from_utf8_lossy(&response.body)).map_err(|e| format!("ответ GitHub: {e:?}"))?;
-    let tag = release.str_field("tag_name").ok_or("нет tag_name")?;
+    let release = json::parse(&String::from_utf8_lossy(&response.body)).map_err(|e| crate::tf!("ответ GitHub: {e:?}", "GitHub response: {e:?}"))?;
+    let tag = release.str_field("tag_name").ok_or(t("нет tag_name", "no tag_name"))?;
     // OBSOS_UPDATE_CURRENT — выдать себя за другую версию (проверка обновления).
     let current = std::env::var("OBSOS_UPDATE_CURRENT").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
     let current = current.as_str();
@@ -144,13 +146,13 @@ fn check() -> Result<Option<State>, String> {
         Some(Value::Arr(items)) => items.clone(),
         _ => Vec::new(),
     };
-    let asset = assets.iter().find(|a| a.str_field("name") == Some(want.as_str())).ok_or(format!("в релизе нет {want}"))?;
-    let url = asset.str_field("browser_download_url").ok_or("нет адреса загрузки")?;
+    let asset = assets.iter().find(|a| a.str_field("name") == Some(want.as_str())).ok_or(crate::tf!("в релизе нет {want}", "release has no {want}"))?;
+    let url = asset.str_field("browser_download_url").ok_or(t("нет адреса загрузки", "no download URL"))?;
     if !url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) {
-        return Err(String::from("адрес загрузки не из релизов репозитория"));
+        return Err(t("адрес загрузки не из релизов репозитория", "download URL is not from the repository releases").to_string());
     }
     // Без суммы от GitHub не ставим.
-    let sha256 = asset.str_field("digest").and_then(|d| d.strip_prefix("sha256:")).ok_or("GitHub не дал SHA-256 архива")?;
+    let sha256 = asset.str_field("digest").and_then(|d| d.strip_prefix("sha256:")).ok_or(t("GitHub не дал SHA-256 архива", "GitHub did not provide the archive SHA-256"))?;
     Ok(Some(State::Available { version, url: url.to_string(), sha256: sha256.to_ascii_lowercase() }))
 }
 
@@ -184,14 +186,14 @@ fn download_and_install(dir: &Path, version: &str, url: &str, sha256: &str) -> R
     let zip = work.join("update.zip");
     let opened = crate::net::open(url, None, None)?;
     if opened.status != 200 {
-        return Err(format!("сервер ответил {}", opened.status));
+        return Err(crate::tf!("сервер ответил {}", "server returned {}", opened.status));
     }
     let cancel = AtomicBool::new(false);
     let v = version.to_string();
     let (_, got_sha) = opened.save(&zip, &|got, total| set(State::Downloading { version: v.clone(), got, total }), &cancel)?;
     if !got_sha.eq_ignore_ascii_case(sha256) {
         let _ = std::fs::remove_dir_all(&work);
-        return Err(String::from("контрольная сумма архива не совпала — обновление не установлено"));
+        return Err(t("контрольная сумма архива не совпала — обновление не установлено", "archive checksum mismatch — update not installed").to_string());
     }
     let unpacked = work.join("files");
     std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
@@ -199,7 +201,7 @@ fn download_and_install(dir: &Path, version: &str, url: &str, sha256: &str) -> R
     // В архиве — одна папка `OBSOS-<версия>-windows-x64`.
     let root = unpacked.join(format!("OBSOS-{version}-windows-x64"));
     if !root.join("obsos.exe").is_file() {
-        return Err(String::from("в архиве нет obsos.exe"));
+        return Err(t("в архиве нет obsos.exe", "obsos.exe not found in the archive").to_string());
     }
     replace_files(&root, dir)?;
     let _ = std::fs::remove_dir_all(&work);
@@ -219,12 +221,12 @@ fn unzip(zip: &Path, into: &Path) -> Result<(), String> {
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .status()
         .map_err(|e| format!("tar: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("распаковка архива: {status}")) }
+    if status.success() { Ok(()) } else { Err(crate::tf!("распаковка архива: {status}", "unpacking archive: {status}")) }
 }
 
 #[cfg(not(windows))]
 fn unzip(_zip: &Path, _into: &Path) -> Result<(), String> {
-    Err(String::from("только Windows"))
+    Err(t("только Windows", "Windows only").to_string())
 }
 
 fn old_name(path: &Path) -> PathBuf {

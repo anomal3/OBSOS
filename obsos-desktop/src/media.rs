@@ -10,6 +10,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use obsos_core::media::devices::{
     CHUNK, DeviceInfo, Guard, MediaDevices, MicSink, SAMPLE_RATE, ScreenFrame, ScreenGrabber, ScreenInfo, SpeakerSource,
 };
+use obsos_core::i18n::t;
 use obsos_core::media::dsp::{Resampler, downmix, i16_to_f32};
 
 pub struct DesktopMedia;
@@ -38,7 +39,7 @@ where
             },
         })
         .map_err(|e| e.to_string())?;
-    ok_rx.recv().map_err(|_| format!("{name}: поток не ответил"))??;
+    ok_rx.recv().map_err(|_| obsos_core::tf!("{name}: поток не ответил", "{name}: thread did not respond"))??;
     Ok(Box::new(ThreadGuard(stop_tx)))
 }
 
@@ -102,7 +103,7 @@ impl MediaDevices for DesktopMedia {
 
     fn open_microphone(&self, _device: Option<&str>, mut sink: MicSink) -> Result<Guard, String> {
         hold("obsos-mic", move || {
-            let dev = pick_microphone().ok_or("нет микрофона")?;
+            let dev = pick_microphone().ok_or(t("нет микрофона", "no microphone"))?;
             let cfg = dev.default_input_config().map_err(|e| e.to_string())?;
             let (channels, rate, format) = (cfg.channels() as usize, cfg.sample_rate(), cfg.sample_format());
             println!("browser: microphone '{}' {rate} Hz x{channels} {format:?}", name_of(&dev));
@@ -131,7 +132,7 @@ impl MediaDevices for DesktopMedia {
                         None,
                     )
                 },
-                other => return Err(format!("формат микрофона {other:?} не поддержан")),
+                other => return Err(obsos_core::tf!("формат микрофона {other:?} не поддержан", "microphone format {other:?} is not supported")),
             }
             .map_err(|e| e.to_string())?;
             stream.play().map_err(|e| e.to_string())?;
@@ -141,7 +142,7 @@ impl MediaDevices for DesktopMedia {
 
     fn open_speaker(&self, mut source: SpeakerSource) -> Result<Guard, String> {
         hold("obsos-speaker", move || {
-            let dev = cpal::default_host().default_output_device().ok_or("нет динамиков по умолчанию")?;
+            let dev = cpal::default_host().default_output_device().ok_or(t("нет динамиков по умолчанию", "no default speakers"))?;
             let cfg = dev.default_output_config().map_err(|e| e.to_string())?;
             let (channels, rate, format) = (cfg.channels() as usize, cfg.sample_rate(), cfg.sample_format());
             println!("browser: speaker '{}' {rate} Hz x{channels} {format:?}", name_of(&dev));
@@ -180,7 +181,7 @@ impl MediaDevices for DesktopMedia {
                     err,
                     None,
                 ),
-                other => return Err(format!("формат динамиков {other:?} не поддержан")),
+                other => return Err(obsos_core::tf!("формат динамиков {other:?} не поддержан", "speaker format {other:?} is not supported")),
             }
             .map_err(|e| e.to_string())?;
             stream.play().map_err(|e| e.to_string())?;
@@ -194,7 +195,7 @@ impl MediaDevices for DesktopMedia {
             Some(id) => all.iter().position(|m| m.id().ok().map(|i| i.to_string()).as_deref() == Some(id)),
             None => all.iter().position(|m| m.is_primary().unwrap_or(false)).or(if all.is_empty() { None } else { Some(0) }),
         };
-        let index = pick.ok_or("монитор не найден")?;
+        let index = pick.ok_or(t("монитор не найден", "display not found"))?;
         Ok(Box::new(XcapGrabber { index }))
     }
 }
@@ -207,7 +208,7 @@ struct XcapGrabber {
 impl ScreenGrabber for XcapGrabber {
     fn grab(&mut self) -> Result<ScreenFrame, String> {
         let all = xcap::Monitor::all().map_err(|e| e.to_string())?;
-        let m = all.get(self.index).ok_or("монитор пропал")?;
+        let m = all.get(self.index).ok_or(t("монитор пропал", "display disconnected"))?;
         let img = m.capture_image().map_err(|e| e.to_string())?;
         let (width, height) = (img.width(), img.height());
         let mut data = img.into_raw();

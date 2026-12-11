@@ -134,6 +134,8 @@ function field(value, hint, commit, cls, type){
 window.obsos = { state: function(s){
   var text = JSON.stringify(s);
   if (text === last) return;
+  // Язык сменился (здесь или в другом окне) — подписи заново с сервера.
+  if (s.lang && s.lang !== LANG) { location.reload(); return; }
   last = text; S = s; theme(s.theme);
   if (typeof HOLD !== 'undefined' && HOLD && typing()) { waiting = true; return; }
   render();
@@ -145,21 +147,23 @@ const SETTINGS_JS: &str = r#"
 var HOLD = true;
 // Мастер-пароль — двумя полями и кнопкой: недонабранный не применится.
 function masterPassword(){
-  var a = h('input', {class:'text', type:'password', placeholder:'новый пароль', style:'width:200px'});
-  var b = h('input', {class:'text', type:'password', placeholder:'ещё раз', style:'width:200px'});
+  var a = h('input', {class:'text', type:'password', placeholder:T('новый пароль','New password'), style:'width:200px'});
+  var b = h('input', {class:'text', type:'password', placeholder:T('ещё раз','Confirm password'), style:'width:200px'});
   var note = h('span', {class:'note'});
   var apply = function(){
-    if (!a.value) { note.textContent = 'Введите пароль'; return; }
-    if (a.value !== b.value) { note.textContent = 'Пароли не совпадают'; return; }
+    if (!a.value) { note.textContent = T('Введите пароль','Enter a password'); return; }
+    if (a.value !== b.value) { note.textContent = T('Пароли не совпадают','Passwords don\'t match'); return; }
     act('set_master', a.value); a.value = ''; b.value = ''; b.blur();
   };
   b.addEventListener('keydown', function(e){ if (e.key === 'Enter') apply(); });
   return h('div', {style:'display:flex;flex-direction:column;align-items:flex-end;gap:6px'}, a, b, note,
-    h('div', {}, btn(S.has_master ? 'Сменить' : 'Задать', apply, 'primary small'), S.has_master ? btn('Снять', function(){ act('set_master', ''); }, 'small') : null));
+    h('div', {}, btn(S.has_master ? T('Сменить','Change') : T('Задать','Set'), apply, 'primary small'), S.has_master ? btn(T('Снять','Remove'), function(){ act('set_master', ''); }, 'small') : null));
 }
 function hex(key, title, value){ return row(title, value, field(value, '#rrggbb', function(v){ set(key, v); }, 'short')); }
+// Встроенные темы хранятся под русскими именами — переводятся только при показе.
+function lookName(n){ return n === 'Тёмное' ? T(n, 'Dark') : n === 'Светлое' ? T(n, 'Light') : n; }
 var section = (location.search.match(/[?&]s=([a-z]+)/) || [0, 'look'])[1];
-var SECTIONS = [['look','Внешний вид'],['search','Поиск и запуск'],['privacy','Конфиденциальность'],['downloads','Загрузки'],['sync','Синхронизация'],['profiles','Профили и скрипты'],['keys','Горячие клавиши'],['about','О программе']];
+var SECTIONS = [['look',T('Внешний вид','Appearance')],['search',T('Поиск и запуск','Search and startup')],['privacy',T('Конфиденциальность','Privacy')],['downloads',T('Загрузки','Downloads')],['sync',T('Синхронизация','Sync')],['profiles',T('Профили и скрипты','Profiles and scripts')],['keys',T('Горячие клавиши','Keyboard shortcuts')],['about',T('О программе','About')]];
 function go(id){ section = id; last = ''; render(); window.scrollTo(0, 0); }
 function miniature(pos){
   var side = S.look.sidebar, acc = S.look.accent, bar = S.look.toolbar;
@@ -186,115 +190,117 @@ var PANES = {
   look: function(){
     var L = S.look;
     return [
-      h('h2', {}, 'Положение вкладок'),
-      card(h('div', {class:'cards'}, [['left','Слева'],['top','Сверху'],['right','Справа'],['bottom','Снизу']].map(function(p){
+      // Язык: подписи страницы берутся при загрузке — после смены перезагрузить.
+      card(row(T('Язык','Language'), null, seg([['auto',T('Как в системе','System')],['ru','Русский'],['en','English']], S.language, function(v){ set('language', v); setTimeout(function(){ location.reload(); }, 300); }))),
+      h('h2', {}, T('Положение вкладок','Tab position')),
+      card(h('div', {class:'cards'}, [['left',T('Слева','Left')],['top',T('Сверху','Top')],['right',T('Справа','Right')],['bottom',T('Снизу','Bottom')]].map(function(p){
         return h('div', {class: 'pick' + (L.tabs === p[0] ? ' on' : ''), onclick: function(){ set('tabs', p[0]); }}, miniature(p[0]), p[1]); })),
-        L.tabs === 'left' || L.tabs === 'right' ? row('Ширина боковой панели', null, seg([['180','Узкая'],['216','Обычная'],['280','Широкая'],['340','Очень широкая']], String(L.sidebar_width), function(v){ set('sidebar_width', v); })) : null),
-      h('h2', {}, 'Тема'),
+        L.tabs === 'left' || L.tabs === 'right' ? row(T('Ширина боковой панели','Sidebar width'), null, seg([['180',T('Узкая','Narrow')],['216',T('Обычная','Normal')],['280',T('Широкая','Wide')],['340',T('Очень широкая','Extra wide')]], String(L.sidebar_width), function(v){ set('sidebar_width', v); })) : null),
+      h('h2', {}, T('Тема','Theme')),
       card(h('div', {class:'cards'}, S.looks.map(function(l){
         var m = h('div', {class:'mini', style: 'background:' + l.toolbar});
         m.appendChild(h('i', {style: 'left:0;top:0;width:40px;height:74px;background:' + l.sidebar}));
         m.appendChild(h('i', {style: 'left:7px;top:10px;width:26px;height:8px;border-radius:4px;background:' + l.accent}));
         m.appendChild(h('i', {style: 'left:52px;top:12px;width:60px;height:7px;border-radius:3px;background:' + l.text}));
         m.appendChild(h('i', {style: 'left:52px;top:30px;width:38px;height:16px;border-radius:6px;background:' + l.accent2}));
-        var remove = S.looks.length > 1 ? h('button', {class:'btn small', style:'margin-top:6px', onclick: function(e){ e.stopPropagation(); act('delete_look', l.name); }}, 'Удалить') : null;
-        return h('div', {class: 'pick' + (l.name === L.name ? ' on' : ''), onclick: function(){ act('look', l.name); }}, m, l.name, h('div', {}, remove)); })),
-        row('Основа', 'Заменяет цвета на тёмные или светлые', seg([['dark','Тёмная'],['light','Светлая']], L.dark ? 'dark' : 'light', function(v){ set('base', v); })),
-        row('Основной цвет', null, swatches('accent', L.accent)),
-        row('Второй цвет', null, swatches('accent2', L.accent2)),
-        row('Куда заходит цвет', null, seg([['0','Выделение'],['1','И вкладка'],['2','И кнопки']], String(L.accent_reach), function(v){ set('accent_reach', v); })),
-        row('Сохранить как свою тему', 'Темы уходят на другие устройства вместе с синхронизацией', field('', 'название и Enter', function(v){ act('save_look', v); }))),
-      h('h2', {}, 'Свои цвета'),
-      card(hex('sidebar', 'Боковая панель и полоса вкладок', L.sidebar), hex('toolbar', 'Панель адреса', L.toolbar), hex('text', 'Текст', L.text), hex('accent', 'Основной', L.accent), hex('accent2', 'Второй', L.accent2)),
-      h('h2', {}, 'Размер'),
+        var remove = S.looks.length > 1 ? h('button', {class:'btn small', style:'margin-top:6px', onclick: function(e){ e.stopPropagation(); act('delete_look', l.name); }}, T('Удалить','Delete')) : null;
+        return h('div', {class: 'pick' + (l.name === L.name ? ' on' : ''), onclick: function(){ act('look', l.name); }}, m, lookName(l.name), h('div', {}, remove)); })),
+        row(T('Основа','Base'), T('Заменяет цвета на тёмные или светлые','Switches colors to dark or light'), seg([['dark',T('Тёмная','Dark')],['light',T('Светлая','Light')]], L.dark ? 'dark' : 'light', function(v){ set('base', v); })),
+        row(T('Основной цвет','Primary color'), null, swatches('accent', L.accent)),
+        row(T('Второй цвет','Secondary color'), null, swatches('accent2', L.accent2)),
+        row(T('Куда заходит цвет','Where the color applies'), null, seg([['0',T('Выделение','Highlights')],['1',T('И вкладка','Plus tabs')],['2',T('И кнопки','Plus buttons')]], String(L.accent_reach), function(v){ set('accent_reach', v); })),
+        row(T('Сохранить как свою тему','Save as custom theme'), T('Темы уходят на другие устройства вместе с синхронизацией','Themes sync to your other devices'), field('', T('название и Enter','Name, then Enter'), function(v){ act('save_look', v); }))),
+      h('h2', {}, T('Свои цвета','Custom colors')),
+      card(hex('sidebar', T('Боковая панель и полоса вкладок','Sidebar and tab strip'), L.sidebar), hex('toolbar', T('Панель адреса','Address bar'), L.toolbar), hex('text', T('Текст','Text'), L.text), hex('accent', T('Основной','Primary'), L.accent), hex('accent2', T('Второй','Secondary'), L.accent2)),
+      h('h2', {}, T('Размер','Size')),
       card(
-        row('Масштаб интерфейса', 'Кнопки, вкладки и меню. «Авто» — как в настройках экрана системы', seg([['0','Авто'],['100','100%'],['125','125%'],['150','150%'],['175','175%'],['200','200%']], String(S.ui_scale), function(v){ set('ui_scale', v); })),
-        row('Масштаб страниц', 'Для всех сайтов; Ctrl+«+»/«−» меняет только текущую вкладку', seg([['80','80%'],['90','90%'],['100','100%'],['110','110%'],['125','125%'],['150','150%']], String(S.page_zoom), function(v){ set('page_zoom', v); })),
-        row('Компактная панель адреса', null, toggle('compact', L.compact)))
+        row(T('Масштаб интерфейса','Interface scale'), T('Кнопки, вкладки и меню. «Авто» — как в настройках экрана системы','Buttons, tabs and menus. “Auto” follows the system display settings'), seg([['0',T('Авто','Auto')],['100','100%'],['125','125%'],['150','150%'],['175','175%'],['200','200%']], String(S.ui_scale), function(v){ set('ui_scale', v); })),
+        row(T('Масштаб страниц','Page zoom'), T('Для всех сайтов; Ctrl+«+»/«−» меняет только текущую вкладку','For all sites; Ctrl+“+”/“−” changes only the current tab'), seg([['80','80%'],['90','90%'],['100','100%'],['110','110%'],['125','125%'],['150','150%']], String(S.page_zoom), function(v){ set('page_zoom', v); })),
+        row(T('Компактная панель адреса','Compact address bar'), null, toggle('compact', L.compact)))
     ];
   },
   search: function(){
     return [
-      h('h2', {}, 'Поиск'),
-      card(row('Поисковая система', 'Для запросов из адресной строки и новой вкладки', seg(S.engines, S.search, function(v){ set('search', v); }))),
-      h('h2', {}, 'Запуск'),
+      h('h2', {}, T('Поиск','Search')),
+      card(row(T('Поисковая система','Search engine'), T('Для запросов из адресной строки и новой вкладки','Used in the address bar and on the new tab page'), seg(S.engines, S.search, function(v){ set('search', v); }))),
+      h('h2', {}, T('Запуск','On startup')),
       card(
-        row('Домашняя страница', 'Alt+Home', field(S.home, 'obsos://newtab', function(v){ set('home', v); })),
-        row('Открывать вкладки прошлого сеанса', null, toggle('restore_session', S.restore_session)),
-        row('Проверять обновления', 'Раз в 12 часов спрашивает GitHub о новой версии; ставит только по кнопке «Обновить»', toggle('check_updates', S.check_updates))),
-      h('h2', {}, 'Страницы'),
+        row(T('Домашняя страница','Home page'), 'Alt+Home', field(S.home, 'obsos://newtab', function(v){ set('home', v); })),
+        row(T('Открывать вкладки прошлого сеанса','Reopen tabs from the last session'), null, toggle('restore_session', S.restore_session)),
+        row(T('Проверять обновления','Check for updates'), T('Раз в 12 часов спрашивает GitHub о новой версии; ставит только по кнопке «Обновить»','Checks GitHub for a new version every 12 hours; installs only when you click “Update”'), toggle('check_updates', S.check_updates))),
+      h('h2', {}, T('Страницы','Pages')),
       card(
-        row('Плавная прокрутка колесом', null, toggle('smooth_scroll', S.smooth_scroll)),
-        S.gpu_available ? row('Рисовать страницы видеокартой', (S.gpu_active ? 'Сейчас: ' + S.renderer : 'Сейчас: процессор') + ' · вступает в силу после перезапуска', toggle('gpu', S.gpu)) : null)
+        row(T('Плавная прокрутка колесом','Smooth scrolling'), null, toggle('smooth_scroll', S.smooth_scroll)),
+        S.gpu_available ? row(T('Рисовать страницы видеокартой','Use the GPU to render pages'), (S.gpu_active ? T('Сейчас: ','Now: ') + S.renderer : T('Сейчас: процессор','Now: CPU')) + T(' · вступает в силу после перезапуска',' · takes effect after restart'), toggle('gpu', S.gpu)) : null)
     ];
   },
   privacy: function(){
     return [
-      h('h2', {}, 'Реклама и трекеры'),
+      h('h2', {}, T('Реклама и трекеры','Ads and trackers')),
       card(
-        row('Блокировать рекламу и трекеры', 'Щит в адресной строке выключает блокировку на отдельном сайте', toggle('block_ads', S.block_ads)),
-        row('Списки фильтров', S.filters, S.filters_busy ? h('span', {}, 'скачиваю…') : btn('Обновить', function(){ act('update_filters'); }))),
-      h('h2', {}, 'Пароли'),
+        row(T('Блокировать рекламу и трекеры','Block ads and trackers'), T('Щит в адресной строке выключает блокировку на отдельном сайте','The shield in the address bar turns blocking off for a single site'), toggle('block_ads', S.block_ads)),
+        row(T('Списки фильтров','Filter lists'), S.filters, S.filters_busy ? h('span', {}, T('скачиваю…','downloading…')) : btn(T('Обновить','Update'), function(){ act('update_filters'); }))),
+      h('h2', {}, T('Пароли','Passwords')),
       card(
-        row('Предлагать сохранить пароль', null, toggle('save_passwords', S.save_passwords)),
-        row('Подставлять сохранённые пароли', null, toggle('autofill', S.autofill)),
-        row('Сохранённые пароли', 'Просмотр, генератор, импорт и проверка утечек', btn('Открыть', function(){ act('panel', 'passwords'); })),
-        row('Мастер-пароль', S.has_master ? 'Задан: OBSOS спрашивает его при запуске' : 'Не задан: хранилище открыто ключом этого устройства', masterPassword())),
-      h('h2', {}, 'История'),
+        row(T('Предлагать сохранить пароль','Offer to save passwords'), null, toggle('save_passwords', S.save_passwords)),
+        row(T('Подставлять сохранённые пароли','Autofill saved passwords'), null, toggle('autofill', S.autofill)),
+        row(T('Сохранённые пароли','Saved passwords'), T('Просмотр, генератор, импорт и проверка утечек','View, generate, import and check for leaks'), btn(T('Открыть','Open'), function(){ act('panel', 'passwords'); })),
+        row(T('Мастер-пароль','Master password'), S.has_master ? T('Задан: OBSOS спрашивает его при запуске','Set: OBSOS asks for it at startup') : T('Не задан: хранилище открыто ключом этого устройства','Not set: the vault is unlocked with this device\'s key'), masterPassword())),
+      h('h2', {}, T('История','History')),
       card(
-        row('Хранить историю, дней', null, field(String(S.history_days), '90', function(v){ set('history_days', v); }, 'short')),
-        row('Журнал посещений', null, h('a', {class:'btn', href:'obsos://history'}, 'Открыть историю')),
-        row('Удалить всю историю', 'На всех синхронизированных устройствах', btn('Очистить…', function(){ act('clear_history'); }, 'danger')))
+        row(T('Хранить историю, дней','Keep history (days)'), null, field(String(S.history_days), '90', function(v){ set('history_days', v); }, 'short')),
+        row(T('Журнал посещений','Browsing history'), null, h('a', {class:'btn', href:'obsos://history'}, T('Открыть историю','Open history'))),
+        row(T('Удалить всю историю','Delete all history'), T('На всех синхронизированных устройствах','On all synced devices'), btn(T('Очистить…','Clear…'), function(){ act('clear_history'); }, 'danger')))
     ];
   },
   downloads: function(){
     return [
-      h('h2', {}, 'Загрузки'),
+      h('h2', {}, T('Загрузки','Downloads')),
       card(
-        row('Папка', S.download_dir, h('div', {}, btn('Изменить…', function(){ act('choose_dir'); }), S.download_dir_custom ? btn('Как было', function(){ set('download_dir', ''); }, 'small') : null)),
-        row('Спрашивать, куда сохранять каждый файл', null, toggle('download_ask', S.download_ask)),
-        row('Список загрузок', 'Ctrl+J', h('a', {class:'btn', href:'obsos://downloads'}, 'Открыть')))
+        row(T('Папка','Folder'), S.download_dir, h('div', {}, btn(T('Изменить…','Change…'), function(){ act('choose_dir'); }), S.download_dir_custom ? btn(T('Как было','Reset'), function(){ set('download_dir', ''); }, 'small') : null)),
+        row(T('Спрашивать, куда сохранять каждый файл','Ask where to save each file'), null, toggle('download_ask', S.download_ask)),
+        row(T('Список загрузок','Downloads list'), 'Ctrl+J', h('a', {class:'btn', href:'obsos://downloads'}, T('Открыть','Open'))))
     ];
   },
   sync: function(){
     return [
-      h('h2', {}, 'Синхронизация'),
+      h('h2', {}, T('Синхронизация','Sync')),
       card(
-        row(S.sync_account ? 'Включена: ' + S.sync_account : 'Выключена', S.sync_status || 'Закладки, история, оформление и пароли — в ваш репозиторий или облако', btn(S.sync_account ? 'Площадка…' : 'Настроить…', function(){ act('panel', 'sync'); }, S.sync_account ? '' : 'primary')),
-        S.sync_account ? row('Синхронизировать сейчас', 'Ctrl+Shift+S', btn('Запустить', function(){ act('sync_now'); })) : null,
-        row('Синхронизировать самостоятельно', null, toggle('sync_auto', S.sync_auto)),
-        row('Интервал, минут', null, field(String(S.sync_every_min), '15', function(v){ set('sync_every_min', v); }, 'short')),
-        row('Ставить точку отката при каждой синхронизации', null, toggle('sync_points_auto', S.sync_points_auto))),
-      h('h2', {}, 'Это устройство'),
-      card(row('Имя устройства', 'Идентификатор ' + S.device, field(S.device_name, 'Этот компьютер', function(v){ set('device_name', v); })))
+        row(S.sync_account ? T('Включена: ','On: ') + S.sync_account : T('Выключена','Off'), S.sync_status || T('Закладки, история, оформление и пароли — в ваш репозиторий или облако','Bookmarks, history, themes and passwords — to your repository or cloud'), btn(S.sync_account ? T('Площадка…','Service…') : T('Настроить…','Set up…'), function(){ act('panel', 'sync'); }, S.sync_account ? '' : 'primary')),
+        S.sync_account ? row(T('Синхронизировать сейчас','Sync now'), 'Ctrl+Shift+S', btn(T('Запустить','Sync'), function(){ act('sync_now'); })) : null,
+        row(T('Синхронизировать самостоятельно','Sync automatically'), null, toggle('sync_auto', S.sync_auto)),
+        row(T('Интервал, минут','Interval (minutes)'), null, field(String(S.sync_every_min), '15', function(v){ set('sync_every_min', v); }, 'short')),
+        row(T('Ставить точку отката при каждой синхронизации','Create a restore point on every sync'), null, toggle('sync_points_auto', S.sync_points_auto))),
+      h('h2', {}, T('Это устройство','This device')),
+      card(row(T('Имя устройства','Device name'), T('Идентификатор ','ID ') + S.device, field(S.device_name, T('Этот компьютер','This computer'), function(v){ set('device_name', v); })))
     ];
   },
   profiles: function(){
     return [
-      h('h2', {}, 'Профили'),
-      card(S.profiles.map(function(p){ return row(p, p === S.profile ? 'открыт сейчас' : null, p === S.profile ? h('span') : btn('Открыть в новом окне', function(){ act('profile', p); })); }),
-        row('Новый профиль', 'Свои куки, закладки, пароли и синхронизация', field('', 'имя и Enter', function(v){ act('profile', v); })),
-        row('Окно инкогнито', 'Ctrl+Shift+N', btn('Открыть', function(){ act('private'); }))),
-      h('h2', {}, 'Скрипты и стили (вместо расширений)'),
-      card(row('Папка', S.scripts_dir, h('div', {}, btn('Открыть папку', function(){ act('scripts_dir'); }), btn('Список', function(){ act('panel', 'scripts'); }, 'small'))))
+      h('h2', {}, T('Профили','Profiles')),
+      card(S.profiles.map(function(p){ return row(p, p === S.profile ? T('открыт сейчас','current') : null, p === S.profile ? h('span') : btn(T('Открыть в новом окне','Open in new window'), function(){ act('profile', p); })); }),
+        row(T('Новый профиль','New profile'), T('Свои куки, закладки, пароли и синхронизация','Separate cookies, bookmarks, passwords and sync'), field('', T('имя и Enter','Name, then Enter'), function(v){ act('profile', v); })),
+        row(T('Окно инкогнито','Incognito window'), 'Ctrl+Shift+N', btn(T('Открыть','Open'), function(){ act('private'); }))),
+      h('h2', {}, T('Скрипты и стили (вместо расширений)','Scripts and styles (instead of extensions)')),
+      card(row(T('Папка','Folder'), S.scripts_dir, h('div', {}, btn(T('Открыть папку','Open folder'), function(){ act('scripts_dir'); }), btn(T('Список','List'), function(){ act('panel', 'scripts'); }, 'small'))))
     ];
   },
   keys: function(){
-    var K = [['Ctrl+T','Новая вкладка'],['Ctrl+W','Закрыть вкладку'],['Ctrl+Shift+T','Вернуть закрытую'],['Ctrl+1…9','К вкладке по номеру'],['Ctrl+Tab','Следующая вкладка'],['Ctrl+L','Адресная строка'],['Ctrl+D','В закладки'],['Ctrl+H','История'],['Ctrl+J','Загрузки'],['Ctrl+Shift+O','Закладки'],['Ctrl+F','Найти на странице'],['Ctrl+R / F5','Обновить'],['Alt+← / →','Назад / вперёд'],['Alt+Home','Домашняя'],['Ctrl+ + / −','Масштаб'],['Ctrl+0','Масштаб 100%'],['F9','Режим чтения'],['F11','На весь экран'],['F12','Инструменты разработчика'],['Ctrl+Shift+C','Выбрать элемент'],['Ctrl+Shift+N','Инкогнито'],['Ctrl+,','Настройки'],['Ctrl+Shift+S','Синхронизировать'],['Ctrl+Shift+Q','Выход']];
-    return [h('h2', {}, 'Клавиши'), card(h('div', {class:'keys'}, K.map(function(k){ return h('div', {class:'row'}, h('kbd', {}, k[0]), h('div', {class:'t'}, k[1])); })))];
+    var K = [['Ctrl+T',T('Новая вкладка','New tab')],['Ctrl+W',T('Закрыть вкладку','Close tab')],['Ctrl+Shift+T',T('Вернуть закрытую','Reopen closed tab')],['Ctrl+1…9',T('К вкладке по номеру','Go to tab by number')],['Ctrl+Tab',T('Следующая вкладка','Next tab')],['Ctrl+L',T('Адресная строка','Address bar')],['Ctrl+D',T('В закладки','Bookmark this page')],['Ctrl+H',T('История','History')],['Ctrl+J',T('Загрузки','Downloads')],['Ctrl+Shift+O',T('Закладки','Bookmarks')],['Ctrl+F',T('Найти на странице','Find on page')],['Ctrl+R / F5',T('Обновить','Reload')],['Alt+← / →',T('Назад / вперёд','Back / forward')],['Alt+Home',T('Домашняя','Home page')],['Ctrl+ + / −',T('Масштаб','Zoom')],['Ctrl+0',T('Масштаб 100%','Reset zoom')],['F9',T('Режим чтения','Reader mode')],['F11',T('На весь экран','Full screen')],['F12',T('Инструменты разработчика','Developer tools')],['Ctrl+Shift+C',T('Выбрать элемент','Inspect element')],['Ctrl+Shift+N',T('Инкогнито','Incognito')],['Ctrl+,',T('Настройки','Settings')],['Ctrl+Shift+S',T('Синхронизировать','Sync')],['Ctrl+Shift+Q',T('Выход','Quit')]];
+    return [h('h2', {}, T('Клавиши','Shortcuts')), card(h('div', {class:'keys'}, K.map(function(k){ return h('div', {class:'row'}, h('kbd', {}, k[0]), h('div', {class:'t'}, k[1])); })))];
   },
   about: function(){
     return [h('h2', {}, 'OBSOS'), card(
-      row('Версия ' + S.version, 'Open Browser for System Open Source', h('a', {class:'btn', href:'obsos://about'}, 'Подробнее')),
-      row('Движок', 'Servo 0.8 · SpiderMonkey · ' + S.renderer, h('a', {class:'btn', href:'obsos://licenses'}, 'Лицензии')),
-      row('Профиль', S.profile_dir, btn('Открыть папку', function(){ act('profile_dir'); })))];
+      row(T('Версия ','Version ') + S.version, 'Open Browser for System Open Source', h('a', {class:'btn', href:'obsos://about'}, T('Подробнее','More'))),
+      row(T('Движок','Engine'), 'Servo 0.8 · SpiderMonkey · ' + S.renderer, h('a', {class:'btn', href:'obsos://licenses'}, T('Лицензии','Licenses'))),
+      row(T('Профиль','Profile'), S.profile_dir, btn(T('Открыть папку','Open folder'), function(){ act('profile_dir'); })))];
   }
 };
 function render(){
   if (!S) return;
   var root = document.getElementById('app');
   var title = SECTIONS.filter(function(s){ return s[0] === section; })[0] || SECTIONS[0];
-  var nav = h('div', {class:'nav'}, h('div', {class:'brand'}, h('span', {class:'dot'}), 'Настройки'),
+  var nav = h('div', {class:'nav'}, h('div', {class:'brand'}, h('span', {class:'dot'}), T('Настройки','Settings')),
     SECTIONS.map(function(s){ return h('a', {class: s[0] === section ? 'on' : '', onclick: function(){ go(s[0]); }}, s[1]); }));
   var main = h('div', {class:'main'}, h('div', {class:'col'}, h('h1', {}, title[1]), (PANES[title[0]] || PANES.look)()));
   var y = window.scrollY;
@@ -310,7 +316,7 @@ var query = '', shell = null;
 function matches(){ var q = query.toLowerCase(); return function(x){ return !q || (x.title + ' ' + x.url).toLowerCase().indexOf(q) >= 0; }; }
 function nav(on){
   return h('div', {class:'nav'}, h('div', {class:'brand'}, h('span', {class:'dot'}), 'OBSOS'),
-    [['history','История'],['bookmarks','Закладки'],['downloads','Загрузки'],['settings','Настройки']].map(function(p){
+    [['history',T('История','History')],['bookmarks',T('Закладки','Bookmarks')],['downloads',T('Загрузки','Downloads')],['settings',T('Настройки','Settings')]].map(function(p){
       return h('a', {class: p[0] === on ? 'on' : '', href: 'obsos://' + p[0]}, p[1]); }));
 }
 function icon(x){ var t = (x.host || x.title || '?').replace(/^www\./, ''); return h('div', {class:'ico'}, t.charAt(0).toUpperCase()); }
@@ -320,7 +326,7 @@ function render(){
   if (!S) return;
   if (!shell) {
     var root = document.getElementById('app');
-    var search = h('input', {class:'text search', type:'text', placeholder: 'Поиск'});
+    var search = h('input', {class:'text search', type:'text', placeholder: T('Поиск','Search')});
     // История ищется на стороне браузера: здесь только последние записи.
     search.addEventListener('input', function(){ query = search.value; if (PAGE === 'history') act('search', query); render(); });
     shell = h('div');
@@ -336,46 +342,46 @@ function render(){
 "#;
 
 const HISTORY_JS: &str = r#"
-var PAGE = 'history', TITLE = 'История';
-function TOOLS(tools){ add(tools, btn('Очистить всё…', function(){ act('clear_history'); }, 'danger')); }
+var PAGE = 'history', TITLE = T('История','History');
+function TOOLS(tools){ add(tools, btn(T('Очистить всё…','Clear all…'), function(){ act('clear_history'); }, 'danger')); }
 function VIEW(out){
   var items = S.items.filter(matches()), day = '', box = null;
-  if (!items.length) { add(out, card(h('div', {class:'empty'}, query ? 'Ничего не нашлось' : 'История пуста'))); return; }
+  if (!items.length) { add(out, card(h('div', {class:'empty'}, query ? T('Ничего не нашлось','No results') : T('История пуста','History is empty')))); return; }
   items.slice(0, 600).forEach(function(x){
     if (x.day !== day) { day = x.day; add(out, h('h2', {}, day)); box = h('div', {class:'card list'}); add(out, box); }
     add(box, h('div', {class:'row'}, h('div', {class:'when'}, x.time), icon(x), h('div', {class:'t'}, link(x), h('span', {}, x.host)), btn('✕', function(){ act('forget', x.url); }, 'small')));
   });
-  if (items.length > 600) add(out, h('div', {class:'note'}, 'Показаны первые 600 из ' + items.length + ' — уточните поиск.'));
+  if (items.length > 600) add(out, h('div', {class:'note'}, T('Показаны первые 600 из ','Showing the first 600 of ') + items.length + T(' — уточните поиск.',' — refine your search.')));
 }
 "#;
 
 const BOOKMARKS_JS: &str = r#"
-var PAGE = 'bookmarks', TITLE = 'Закладки';
-function TOOLS(tools){ add(tools, h('div', {class:'note'}, 'Ctrl+D добавляет текущую страницу. Импорт и экспорт — на панели паролей.')); }
+var PAGE = 'bookmarks', TITLE = T('Закладки','Bookmarks');
+function TOOLS(tools){ add(tools, h('div', {class:'note'}, T('Ctrl+D добавляет текущую страницу. Импорт и экспорт — на панели паролей.','Ctrl+D bookmarks the current page. Import and export are in the passwords panel.'))); }
 function VIEW(out){
   var items = S.items.filter(matches());
-  if (!items.length) { add(out, card(h('div', {class:'empty'}, query ? 'Ничего не нашлось' : 'Закладок пока нет — звёздочка в адресной строке или Ctrl+D'))); return; }
+  if (!items.length) { add(out, card(h('div', {class:'empty'}, query ? T('Ничего не нашлось','No results') : T('Закладок пока нет — звёздочка в адресной строке или Ctrl+D','No bookmarks yet — use the star in the address bar or Ctrl+D')))); return; }
   var box = h('div', {class:'card list'}); add(out, box);
   items.forEach(function(x){ add(box, h('div', {class:'row'}, icon(x), h('div', {class:'t'}, link(x), h('span', {}, x.url)), btn('✕', function(){ act('unbookmark', x.url); }, 'small'))); });
 }
 "#;
 
 const DOWNLOADS_JS: &str = r#"
-var PAGE = 'downloads', TITLE = 'Загрузки';
+var PAGE = 'downloads', TITLE = T('Загрузки','Downloads');
 function TOOLS(tools){
-  add(tools, [btn('Открыть папку', function(){ act('downloads_dir'); }), btn('Очистить список', function(){ act('dl_clear'); }), field('', 'адрес файла и Enter — скачать', function(v){ act('download', v); })]);
+  add(tools, [btn(T('Открыть папку','Open folder'), function(){ act('downloads_dir'); }), btn(T('Очистить список','Clear list'), function(){ act('dl_clear'); }), field('', T('адрес файла и Enter — скачать','File URL, then Enter to download'), function(v){ act('download', v); })]);
 }
 function VIEW(out){
-  add(out, h('div', {class:'note'}, 'Папка: ' + S.dir));
+  add(out, h('div', {class:'note'}, T('Папка: ','Folder: ') + S.dir));
   var items = S.items.filter(matches());
-  if (!items.length) { add(out, card(h('div', {class:'empty'}, 'Загрузок пока нет'))); return; }
+  if (!items.length) { add(out, card(h('div', {class:'empty'}, T('Загрузок пока нет','No downloads yet')))); return; }
   var box = h('div', {class:'card list'}); add(out, box);
   items.forEach(function(x){
     var bar = x.state === 'run' ? h('div', {class: 'bar' + (x.percent < 0 ? ' wait' : '')}, h('i', {style: x.percent < 0 ? '' : 'width:' + x.percent + '%'})) : null;
     var buttons = [];
-    if (x.state === 'run') buttons.push(btn('Отменить', function(){ act('dl_cancel', x.id); }, 'small'));
-    if (x.state === 'done') buttons.push(btn('Открыть', function(){ act('dl_open', x.id); }, 'small primary'), btn('В папке', function(){ act('dl_show', x.id); }, 'small'));
-    if (x.state === 'fail') buttons.push(btn('Повторить', function(){ act('download', x.url); }, 'small'));
+    if (x.state === 'run') buttons.push(btn(T('Отменить','Cancel'), function(){ act('dl_cancel', x.id); }, 'small'));
+    if (x.state === 'done') buttons.push(btn(T('Открыть','Open'), function(){ act('dl_open', x.id); }, 'small primary'), btn(T('В папке','Show in folder'), function(){ act('dl_show', x.id); }, 'small'));
+    if (x.state === 'fail') buttons.push(btn(T('Повторить','Retry'), function(){ act('download', x.url); }, 'small'));
     if (x.state !== 'run') buttons.push(btn('✕', function(){ act('dl_remove', x.id); }, 'small'));
     add(box, h('div', {class:'row'}, h('div', {class:'ico'}, x.state === 'done' ? '✓' : x.state === 'fail' ? '!' : '↓'),
       h('div', {class:'t'}, h('b', {}, x.title), h('span', {}, x.status), h('span', {}, x.url), bar), buttons));
@@ -386,19 +392,23 @@ function VIEW(out){
 fn document(title: &str, token: &str, script: &str, theme_css: &str) -> String {
     let mut quoted = String::new();
     browser_sync::json::write_str(token, &mut quoted);
+    // Язык нужен сценарию до первой отрисовки — вписывается при выдаче страницы.
+    let lang = crate::i18n::code();
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><style>{CSS}{theme_css}</style></head>\
-<body><div class=\"app\" id=\"app\"></div><script>(function(){{var TOKEN={quoted};\n{script}\n{COMMON_JS}}})();</script></body></html>"
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><title>{title}</title><style>{CSS}{theme_css}</style></head>\
+<body><div class=\"app\" id=\"app\"></div><script>(function(){{var TOKEN={quoted}, LANG='{lang}';\n\
+function T(ru,en){{return LANG==='en'?en:ru;}}\n{script}\n{COMMON_JS}}})();</script></body></html>"
     )
 }
 
 /// Страницы управления: заголовок и HTML по имени узла `obsos://<имя>`.
 pub fn render(host: &str, token: &str, theme_css: &str) -> Option<String> {
+    use crate::i18n::t;
     let (title, script) = match host {
-        "settings" => ("Настройки", SETTINGS_JS.to_string()),
-        "history" => ("История", format!("{LIST_JS}{HISTORY_JS}")),
-        "bookmarks" => ("Закладки", format!("{LIST_JS}{BOOKMARKS_JS}")),
-        "downloads" => ("Загрузки", format!("{LIST_JS}{DOWNLOADS_JS}")),
+        "settings" => (t("Настройки", "Settings"), SETTINGS_JS.to_string()),
+        "history" => (t("История", "History"), format!("{LIST_JS}{HISTORY_JS}")),
+        "bookmarks" => (t("Закладки", "Bookmarks"), format!("{LIST_JS}{BOOKMARKS_JS}")),
+        "downloads" => (t("Загрузки", "Downloads"), format!("{LIST_JS}{DOWNLOADS_JS}")),
         _ => return None,
     };
     Some(document(title, token, &script, theme_css))

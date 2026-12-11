@@ -16,6 +16,7 @@ use servo::{
     Servo, SimpleDialog, StringRequest, UserContentManager, WebView, WebViewBuilder, WebViewDelegate, WebViewId,
 };
 
+use crate::i18n::t;
 use crate::pages::{self, PageData};
 use crate::profile::{self, Look, Profile, TabsAt, now_ms};
 use crate::swgl_ctx::PageContext;
@@ -1074,6 +1075,9 @@ pub struct Permission {
 const DOWNLOAD_PAGE: &str = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Загрузка</title>\
 <style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#667;background:#f4f6fb}</style></head>\
 <body><p>Файл скачивается — ход внизу окна и в «Загрузках» (Ctrl+J).</p></body></html>";
+const DOWNLOAD_PAGE_EN: &str = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Download</title>\
+<style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#667;background:#f4f6fb}</style></head>\
+<body><p>The file is downloading — see progress at the bottom of the window and in Downloads (Ctrl+J).</p></body></html>";
 
 /// Загрузки со стороны оболочки: ждущие проверки документы вкладок, окно
 /// «Сохранить как», полоса загрузок.
@@ -1201,7 +1205,7 @@ impl Shell {
         }
         self.tabs.push(Tab {
             webview,
-            title: String::from("Новая вкладка"),
+            title: t("Новая вкладка", "New tab").to_string(),
             url: String::new(),
             real_url: None,
             loading: true,
@@ -1254,7 +1258,7 @@ impl Shell {
         tab.webview.paint();
         self.context.present();
         self.address = tab.url.clone();
-        window.set_title(&format!("{} — {}", if self.profile.private { "OBSOS (инкогнито)" } else { "OBSOS" }, tab.title));
+        window.set_title(&format!("{} — {}", if self.profile.private { t("OBSOS (инкогнито)", "OBSOS (Incognito)") } else { "OBSOS" }, tab.title));
         self.infobars.clear();
         println!("browser: tab {} active", index + 1);
     }
@@ -1344,10 +1348,10 @@ impl Shell {
                     if let Some(i) = self.tab_index(id) {
                         let tab = &mut self.tabs[i];
                         tab.title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| {
-                            if tab.url.is_empty() { String::from("Новая вкладка") } else { tab.url.clone() }
+                            if tab.url.is_empty() { t("Новая вкладка", "New tab").to_string() } else { tab.url.clone() }
                         });
                         if i == active {
-                            window.set_title(&format!("{} — {}", if self.profile.private { "OBSOS (инкогнито)" } else { "OBSOS" }, tab.title));
+                            window.set_title(&format!("{} — {}", if self.profile.private { t("OBSOS (инкогнито)", "OBSOS (Incognito)") } else { "OBSOS" }, tab.title));
                         }
                     }
                 }
@@ -1457,8 +1461,8 @@ impl Shell {
                         self.page_fullscreen = Some(id);
                         // Кто занял экран и как выйти — чтобы страница не
                         // выдала себя за окно браузера.
-                        let host = self.tabs[self.active].real_url.as_ref().and_then(|u| u.host_str()).unwrap_or("Страница").to_string();
-                        self.toast(format!("{host} — на весь экран. Выход: Esc"));
+                        let host = self.tabs[self.active].real_url.as_ref().and_then(|u| u.host_str()).unwrap_or(t("Страница", "This page")).to_string();
+                        self.toast(crate::tf!("{host} — на весь экран. Выход: Esc", "{host} is now full screen. Press Esc to exit"));
                     } else if !on && self.page_fullscreen == Some(id) {
                         self.page_fullscreen = None;
                         set_fullscreen(false);
@@ -1475,8 +1479,8 @@ impl Shell {
     /// Страница ждёт разрешения (её скрипт стоит до ответа).
     fn permission_asked(&mut self, id: WebViewId, request: servo::PermissionRequest) {
         let what = match request.feature() {
-            servo::PermissionFeature::Microphone => "микрофону",
-            servo::PermissionFeature::Camera => "камере",
+            servo::PermissionFeature::Microphone => t("микрофону", "microphone"),
+            servo::PermissionFeature::Camera => t("камере", "camera"),
             // Остальное (уведомления, местоположение…) пока не умеем — отказ.
             _ => return request.deny(),
         };
@@ -1491,7 +1495,7 @@ impl Shell {
         if self.granted.contains(&(origin.clone(), what)) {
             return request.allow();
         }
-        let host = url.host_str().unwrap_or("Страница").to_string();
+        let host = url.host_str().unwrap_or(t("Страница", "This page")).to_string();
         println!("browser: permission asked: {} {what}", crate::logs::url(url.as_str()));
         self.permissions.push(Permission { webview: id, origin, host, what, request });
     }
@@ -1738,25 +1742,25 @@ impl Shell {
                 let title = tab.title.clone();
                 if self.profile.is_bookmarked(&url) {
                     self.profile.remove_bookmark(&url);
-                    self.toast("Закладка удалена");
+                    self.toast(t("Закладка удалена", "Bookmark removed"));
                 } else {
                     self.profile.add_bookmark(&url, &title);
                     println!("browser: bookmark added {}", crate::logs::url(&url));
-                    self.toast("Добавлено в закладки");
+                    self.toast(t("Добавлено в закладки", "Added to bookmarks"));
                 }
                 self.update_page_data();
             }
             Action::Chromium(url) => {
                 let url = if url.is_empty() { self.tabs.get(self.active).and_then(|t| t.real_url.as_ref()).map(|u| u.to_string()).unwrap_or_default() } else { url };
                 if !url.starts_with("http://") && !url.starts_with("https://") {
-                    self.toast("Во внешнем браузере открываются только веб-страницы");
+                    self.toast(t("Во внешнем браузере открываются только веб-страницы", "Only web pages can be opened in an external browser"));
                 } else if !window::chromium_installed() {
-                    self.toast("Chromium не установлен — поставьте пакет chromium в «Пакетах»");
+                    self.toast(t("Chromium не установлен — поставьте пакет chromium в «Пакетах»", "Chromium is not installed — install the chromium package in Packages"));
                 } else {
                     match window::open_in_chromium(&url) {
-                        Ok(task) if task > 0 => self.toast(format!("Открываю в Chromium (задача {task})")),
-                        Ok(_) => self.toast("Открываю во внешнем браузере"),
-                        Err(e) => self.toast(format!("Chromium не запустился: {e}")),
+                        Ok(task) if task > 0 => self.toast(crate::tf!("Открываю в Chromium (задача {task})", "Opening in Chromium (task {task})")),
+                        Ok(_) => self.toast(t("Открываю во внешнем браузере", "Opening in external browser")),
+                        Err(e) => self.toast(crate::tf!("Chromium не запустился: {e}", "Chromium failed to start: {e}")),
                     }
                 }
             }
@@ -1785,7 +1789,7 @@ impl Shell {
             Action::ToggleBlockSite => {
                 let Some(host) = self.tabs.get(self.active).and_then(|t| t.real_url.as_ref()?.host_str().map(str::to_string)) else { return true };
                 let allowed = self.delegate.blocker.borrow_mut().toggle_site(&host);
-                self.toast(if allowed { "Блокировка рекламы на этом сайте выключена" } else { "Блокировка рекламы на этом сайте включена" });
+                self.toast(if allowed { t("Блокировка рекламы на этом сайте выключена", "Ad blocking is off for this site") } else { t("Блокировка рекламы на этом сайте включена", "Ad blocking is on for this site") });
                 if let Some(tab) = self.tabs.get(self.active) {
                     tab.webview.reload();
                 }
@@ -1892,7 +1896,7 @@ impl Shell {
                     set_fullscreen(!fullscreen());
                     if fullscreen() {
                         self.panel = None;
-                        self.toast("Полный экран — выход: Esc или F11");
+                        self.toast(t("Полный экран — выход: Esc или F11", "Full screen — press Esc or F11 to exit"));
                     }
                 }
             }
@@ -1929,7 +1933,7 @@ impl Shell {
     pub fn download(&mut self, url: &str, ask: bool) {
         let Ok(parsed) = url::Url::parse(url) else { return };
         if !matches!(parsed.scheme(), "http" | "https") {
-            self.toast("Скачать можно только адрес http(s)");
+            self.toast(t("Скачать можно только адрес http(s)", "Only http(s) addresses can be downloaded"));
             return;
         }
         let referer = self.tabs.get(self.active).and_then(|t| t.real_url.as_ref()).map(|u| u.to_string());
@@ -1952,9 +1956,9 @@ impl Shell {
             return;
         }
         let dir = self.delegate.downloads.dir.borrow().display().to_string();
-        match window::platform().folder_dialog(window, "Папка для загрузок", &dir) {
+        match window::platform().folder_dialog(window, t("Папка для загрузок", "Download folder"), &dir) {
             Ok(d) => self.dl.dialog = Some((DialogFor::Folder, d)),
-            Err(e) => self.toast(format!("Окно выбора папки не открылось: {e}")),
+            Err(e) => self.toast(crate::tf!("Окно выбора папки не открылось: {e}", "Could not open the folder picker: {e}")),
         }
     }
 
@@ -1994,7 +1998,7 @@ impl Shell {
                 let mut headers = http::HeaderMap::new();
                 headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/html; charset=utf-8"));
                 let mut answer = load.intercept(servo::WebResourceResponse::new(url.clone()).headers(headers));
-                answer.send_body_data(DOWNLOAD_PAGE.as_bytes().to_vec());
+                answer.send_body_data(t(DOWNLOAD_PAGE, DOWNLOAD_PAGE_EN).as_bytes().to_vec());
                 answer.finish();
                 self.dl.leave.push((webview, url, Instant::now()));
                 self.dl.bar = true;
@@ -2015,7 +2019,7 @@ impl Shell {
                     if ok {
                         // Открытый список загрузок говорит о том же сам.
                         if self.panel != Some(Panel::Downloads) && !self.chrome.popup_due() {
-                            self.toast(format!("Загружено: {name}"));
+                            self.toast(crate::tf!("Загружено: {name}", "Downloaded: {name}"));
                         }
                     }
                     changed = true;
@@ -2027,7 +2031,7 @@ impl Shell {
             let (id, name) = self.dl.queue.remove(0);
             let dir = downloads.dir.borrow().clone();
             let _ = std::fs::create_dir_all(&dir);
-            match window::platform().save_dialog(window, "Сохранить как", &dir.display().to_string(), &name) {
+            match window::platform().save_dialog(window, t("Сохранить как", "Save as"), &dir.display().to_string(), &name) {
                 Ok(d) => self.dl.dialog = Some((DialogFor::Save(id), d)),
                 Err(e) => {
                     // Окна нет (старая система) — в папку загрузок.
@@ -2084,12 +2088,12 @@ impl Shell {
 
     pub fn sync_now(&mut self, label: Option<String>) {
         let Some(account) = self.account() else {
-            self.sync.status = String::from("Синхронизация не настроена");
+            self.sync.status = t("Синхронизация не настроена", "Sync is not set up").to_string();
             return;
         };
         let names: Vec<(String, String)> = self.tabs.iter().filter_map(|t| Some((t.real_url.as_ref()?.to_string(), t.title.clone()))).collect();
         self.profile.publish_tabs(&names);
-        self.sync.status = String::from("Синхронизация…");
+        self.sync.status = t("Синхронизация…", "Syncing…").to_string();
         println!("browser: sync start ({})", account.provider.title());
         self.syncer.send(Job::Sync {
             account,
@@ -2107,24 +2111,24 @@ impl Shell {
 
     pub fn rollback(&mut self, point: String) {
         if let Some(account) = self.account() {
-            self.sync.status = format!("Читаю точку {point}…");
+            self.sync.status = crate::tf!("Читаю точку {point}…", "Reading restore point {point}…");
             self.syncer.send(Job::FetchPoint { account, point });
         }
     }
 
     pub fn login_start(&mut self) {
         let account = self.sync.draft.clone();
-        self.sync.status = String::from("Начинаю вход через браузер…");
+        self.sync.status = t("Начинаю вход через браузер…", "Starting sign-in in the browser…").to_string();
         self.syncer.send(Job::LoginStart { account });
     }
 
     pub fn check_account(&mut self) {
         let account = self.sync.draft.clone();
         if let Err(e) = account.check() {
-            self.sync.status = format!("Не хватает: {e}");
+            self.sync.status = crate::tf!("Не хватает: {e}", "Missing: {e}");
             return;
         }
-        self.sync.status = String::from("Проверяю…");
+        self.sync.status = t("Проверяю…", "Checking…").to_string();
         self.syncer.send(Job::Check { account });
     }
 
@@ -2136,7 +2140,7 @@ impl Shell {
                 let device_code = flow.code.device_code.clone();
                 if Instant::now() > flow.until {
                     self.sync.flow = None;
-                    self.sync.status = String::from("Код входа истёк — начните заново");
+                    self.sync.status = t("Код входа истёк — начните заново", "The sign-in code has expired — start over").to_string();
                 } else {
                     let account = self.sync.draft.clone();
                     self.syncer.send(Job::LoginPoll { account, device_code });
@@ -2170,27 +2174,28 @@ impl Shell {
                                 self.profile.reload_logins(&key);
                             }
                             self.update_page_data();
-                            let point = report.point.as_ref().map(|p| format!(", точка {p}")).unwrap_or_default();
-                            self.sync.last_report = format!(
+                            let point = report.point.as_ref().map(|p| crate::tf!(", точка {p}", ", restore point {p}")).unwrap_or_default();
+                            self.sync.last_report = crate::tf!(
                                 "↑ {} ↓ {} · устройств: {}{point}",
+                                "↑ {} ↓ {} · devices: {}{point}",
                                 report.pushed, report.pulled, report.devices
                             );
-                            self.sync.status = format!("Синхронизировано: {}", self.sync.last_report);
+                            self.sync.status = crate::tf!("Синхронизировано: {}", "Synced: {}", self.sync.last_report);
                             println!("browser: sync ok pushed {} pulled {} devices {}{point}", report.pushed, report.pulled, report.devices);
                             if report.point.is_some() {
-                                self.toast(format!("Точка синхронизации создана{point}"));
+                                self.toast(crate::tf!("Точка синхронизации создана{point}", "Sync restore point created{point}"));
                                 self.load_points();
                             }
                         }
                         Err(e) => {
-                            self.sync.status = format!("Ошибка: {e}");
+                            self.sync.status = crate::tf!("Ошибка: {e}", "Error: {e}");
                             println!("browser: sync failed: {e}");
                         }
                     }
                 }
                 Done::Points(result) => match result {
                     Ok(points) => self.sync.points = points,
-                    Err(e) => self.sync.status = format!("Точки: {e}"),
+                    Err(e) => self.sync.status = crate::tf!("Точки: {e}", "Restore points: {e}"),
                 },
                 Done::Point(point, result) => match result {
                     Ok(then) => {
@@ -2202,19 +2207,19 @@ impl Shell {
                                     self.profile.reload_logins(&key);
                                 }
                                 self.update_page_data();
-                                self.sync.status = format!("Откат к {point}: возвращено {}, убрано {}", r.restored, r.removed);
+                                self.sync.status = crate::tf!("Откат к {point}: возвращено {}, убрано {}", "Rolled back to {point}: {} restored, {} removed", r.restored, r.removed);
                                 println!("browser: rollback {point}: restored {} removed {}", r.restored, r.removed);
                                 self.sync_now(None);
                             }
-                            Err(e) => self.sync.status = format!("Откат: {e}"),
+                            Err(e) => self.sync.status = crate::tf!("Откат: {e}", "Rollback: {e}"),
                         }
                     }
-                    Err(e) => self.sync.status = format!("Откат: {e}"),
+                    Err(e) => self.sync.status = crate::tf!("Откат: {e}", "Rollback: {e}"),
                 },
                 Done::LoginStarted(result) => match result {
                     Ok(code) => {
                         let interval = Duration::from_secs(code.interval.max(1));
-                        self.sync.status = format!("Введите код {} на открывшейся странице", code.user_code);
+                        self.sync.status = crate::tf!("Введите код {} на открывшейся странице", "Enter code {} on the page that opened", code.user_code);
                         if let Ok(url) = url::Url::parse(&code.verification_uri) {
                             self.new_tab(url, window);
                         }
@@ -2225,7 +2230,7 @@ impl Shell {
                             code,
                         });
                     }
-                    Err(e) => self.sync.status = format!("Вход: {e}"),
+                    Err(e) => self.sync.status = crate::tf!("Вход: {e}", "Sign-in: {e}"),
                 },
                 Done::LoginPolled(result) => match result {
                     Ok(oauth::Poll::Pending) => {}
@@ -2237,13 +2242,13 @@ impl Shell {
                     Ok(oauth::Poll::Done(tokens)) => {
                         self.sync.flow = None;
                         oauth::apply(&mut self.sync.draft, &tokens, now_ms());
-                        self.sync.status = String::from("Вход выполнен — нажмите «Сохранить и включить»");
+                        self.sync.status = t("Вход выполнен — нажмите «Сохранить и включить»", "Signed in — click “Save and turn on”").to_string();
                     }
                     Ok(oauth::Poll::Failed(why)) => {
                         self.sync.flow = None;
-                        self.sync.status = format!("Вход не удался: {why}");
+                        self.sync.status = crate::tf!("Вход не удался: {why}", "Sign-in failed: {why}");
                     }
-                    Err(e) => self.sync.status = format!("Вход: {e}"),
+                    Err(e) => self.sync.status = crate::tf!("Вход: {e}", "Sign-in: {e}"),
                 },
                 Done::Checked(result) => match result {
                     Ok(()) => {
@@ -2256,11 +2261,11 @@ impl Shell {
                             vault.active = vault.accounts.iter().position(|a| a.provider == self.sync.draft.provider);
                             vault.save();
                         }
-                        self.sync.status = String::from("Площадка готова, синхронизация включена");
+                        self.sync.status = t("Площадка готова, синхронизация включена", "Storage is ready, sync is on").to_string();
                         println!("browser: sync account saved ({})", self.sync.draft.provider.title());
                         self.sync_now(None);
                     }
-                    Err(e) => self.sync.status = format!("Проверка: {e}"),
+                    Err(e) => self.sync.status = crate::tf!("Проверка: {e}", "Check: {e}"),
                 },
             }
         }
@@ -2273,7 +2278,7 @@ impl Shell {
             vault.active = None;
             vault.save();
         }
-        self.sync.status = String::from("Синхронизация выключена");
+        self.sync.status = t("Синхронизация выключена", "Sync is off").to_string();
     }
 
     pub fn select_provider(&mut self, provider: Provider) {
@@ -2288,14 +2293,14 @@ impl Shell {
         vault.set_sync_password(&password);
         let new = vault.sync_key;
         self.profile.rekey_logins(&old, &new);
-        self.toast(if password.is_empty() { "Пароли больше не расшифровываются на других устройствах" } else { "Пароль синхронизации задан — пароли перешифрованы" });
+        self.toast(if password.is_empty() { t("Пароли больше не расшифровываются на других устройствах", "Passwords can no longer be decrypted on other devices") } else { t("Пароль синхронизации задан — пароли перешифрованы", "Sync password set — passwords re-encrypted") });
     }
 
     pub fn save_login(&mut self, login: Login) {
         if let Some(v) = &self.vault {
             let key = v.sync_key;
             self.profile.save_login(&key, login);
-            self.toast("Пароль сохранён");
+            self.toast(t("Пароль сохранён", "Password saved"));
         }
     }
 
@@ -2309,7 +2314,7 @@ impl Shell {
                 self.modal = None;
                 println!("browser: vault unlocked");
             }
-            Err(_) => self.modal = Some(Modal::Master { text: String::new(), error: String::from("Пароль не подошёл") }),
+            Err(_) => self.modal = Some(Modal::Master { text: String::new(), error: t("Пароль не подошёл", "Wrong password").to_string() }),
         }
     }
 

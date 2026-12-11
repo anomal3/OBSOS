@@ -4,6 +4,8 @@ if (window.__obsosDT) return;
 var ids = new WeakMap(), nodes = new Map(), next = 1, box = null, picking = false;
 function idOf(n){ var i = ids.get(n); if (!i) { i = next++; ids.set(n, i); nodes.set(i, n); } return i; }
 function node(i){ var n = nodes.get(i); return n && n.isConnected !== false ? n : null; }
+// Язык подписей: OBSOS ставит window.__obsosDTLang перед каждым вызовом.
+function L(ru, en){ return window.__obsosDTLang === 'en' ? en : ru; }
 function ours(n){ return n && n.nodeType === 1 && n.hasAttribute && n.hasAttribute('data-obsos-dt'); }
 function kids(n){
   var out = [], list = n.shadowRoot ? [n.shadowRoot] : [];
@@ -47,7 +49,7 @@ function rules(el){
   for (var s = 0; s < document.styleSheets.length; s++) {
     var sheet = document.styleSheets[s];
     var name = sheet.href ? sheet.href.split('/').pop().split('?')[0] : '<style>';
-    try { walk(sheet.cssRules, name, ''); } catch (e) { out.push({s: '(таблица другого сайта — правила недоступны)', css: '', from: name, media: ''}); }
+    try { walk(sheet.cssRules, name, ''); } catch (e) { out.push({s: L('(таблица другого сайта — правила недоступны)', '(cross-origin style sheet — rules unavailable)'), css: '', from: name, media: ''}); }
   }
   return out;
 }
@@ -154,7 +156,7 @@ window.__obsosDT = {
     try { res = performance.getEntriesByType('resource').map(function(e){ return [e.name, e.initiatorType || '', Math.round(e.startTime), Math.round(e.duration), e.transferSize || e.encodedBodySize || e.decodedBodySize || 0]; }); } catch (e) {}
     try {
       var t = performance.timing, s = t.navigationStart;
-      if (s) nav = [['Ответ сервера', t.responseStart - s], ['HTML получен', t.responseEnd - s], ['DOM построен', t.domInteractive - s], ['DOMContentLoaded', t.domContentLoadedEventEnd - s], ['Событие load', t.loadEventEnd - s]];
+      if (s) nav = [[L('Ответ сервера', 'Server response'), t.responseStart - s], [L('HTML получен', 'HTML received'), t.responseEnd - s], [L('DOM построен', 'DOM interactive'), t.domInteractive - s], ['DOMContentLoaded', t.domContentLoadedEventEnd - s], [L('Событие load', 'load event'), t.loadEventEnd - s]];
     } catch (e) {}
     var paint = [];
     try { performance.getEntriesByType('paint').forEach(function(e){ paint.push([e.name, Math.round(e.startTime)]); }); } catch (e) {}

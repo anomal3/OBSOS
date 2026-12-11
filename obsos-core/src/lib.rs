@@ -7,6 +7,9 @@
 //! Платформа (freeos — `obsos-fossai`, Windows/Linux — `obsos-desktop`)
 //! ставит службы `window::install` и зовёт `app::run` с окном.
 
+// Первым: макрос `tf!` нужен остальным модулям.
+#[macro_use]
+pub mod i18n;
 pub mod app;
 mod automation;
 mod chrome;

@@ -66,10 +66,10 @@ impl TabsAt {
 
     pub fn title(self) -> &'static str {
         match self {
-            TabsAt::Left => "Слева",
-            TabsAt::Top => "Сверху",
-            TabsAt::Right => "Справа",
-            TabsAt::Bottom => "Снизу",
+            TabsAt::Left => crate::i18n::t("Слева", "Left"),
+            TabsAt::Top => crate::i18n::t("Сверху", "Top"),
+            TabsAt::Right => crate::i18n::t("Справа", "Right"),
+            TabsAt::Bottom => crate::i18n::t("Снизу", "Bottom"),
         }
     }
 
@@ -223,7 +223,7 @@ impl Search {
     pub fn title(self) -> &'static str {
         match self {
             Search::DuckDuckGo => "DuckDuckGo",
-            Search::Yandex => "Яндекс",
+            Search::Yandex => crate::i18n::t("Яндекс", "Yandex"),
             Search::Google => "Google",
             Search::Startpage => "Startpage",
         }
@@ -261,6 +261,8 @@ pub struct Settings {
     pub restore_session: bool,
     /// Проверять новые версии на GitHub (раздача для Windows, `update.rs`).
     pub check_updates: bool,
+    /// Язык интерфейса: `auto` (как в системе), `ru`, `en` (`i18n.rs`).
+    pub language: String,
     pub save_passwords: bool,
     /// Блокировать рекламу и трекеры (`blocker.rs`).
     pub block_ads: bool,
@@ -302,6 +304,7 @@ impl Settings {
             home: String::from("obsos://newtab"),
             restore_session: true,
             check_updates: true,
+            language: String::from("auto"),
             save_passwords: true,
             block_ads: true,
             autofill: true,
@@ -328,6 +331,7 @@ impl Settings {
             ("home".into(), Value::Str(self.home.clone())),
             ("restore_session".into(), Value::Bool(self.restore_session)),
             ("check_updates".into(), Value::Bool(self.check_updates)),
+            ("language".into(), Value::Str(self.language.clone())),
             ("save_passwords".into(), Value::Bool(self.save_passwords)),
             ("block_ads".into(), Value::Bool(self.block_ads)),
             ("autofill".into(), Value::Bool(self.autofill)),
@@ -375,6 +379,9 @@ impl Settings {
         }
         s.restore_session = flag("restore_session", s.restore_session);
         s.check_updates = flag("check_updates", s.check_updates);
+        if let Some(language) = v.str_field("language").filter(|l| matches!(*l, "auto" | "ru" | "en")) {
+            s.language = language.to_string();
+        }
         s.save_passwords = flag("save_passwords", s.save_passwords);
         s.block_ads = flag("block_ads", s.block_ads);
         s.autofill = flag("autofill", s.autofill);

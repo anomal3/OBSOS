@@ -74,6 +74,15 @@ pub fn theme_css(look: &Look) -> String {
     format!(":root{{{vars}}}")
 }
 
+/// Имя темы для показа: встроенные хранятся по-русски, переводятся только здесь.
+fn look_name(name: &str) -> &str {
+    match name {
+        "Тёмное" => crate::i18n::t("Тёмное", "Dark"),
+        "Светлое" => crate::i18n::t("Светлое", "Light"),
+        other => other,
+    }
+}
+
 fn host_of(url: &str) -> String {
     url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default()
 }
@@ -81,15 +90,18 @@ fn host_of(url: &str) -> String {
 /// Местные дата и время записи: («Сегодня»/«Вчера»/дата, «14:05»).
 fn day_time(ms: u64) -> (String, String) {
     const MONTHS: [&str; 12] = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+    const MONTHS_EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     let offset = window::platform().utc_offset_minutes() as i64 * 60;
     let local = |ms: u64| ((ms / 1000) as i64 + offset).max(0) as u64;
     let (y, mo, d, h, mi, _) = browser_sync::remote::civil(local(ms));
     let day_number = local(ms) / 86_400;
     let today = local(now_ms()) / 86_400;
     let day = if day_number == today {
-        String::from("Сегодня")
+        String::from(crate::i18n::t("Сегодня", "Today"))
     } else if day_number + 1 == today {
-        String::from("Вчера")
+        String::from(crate::i18n::t("Вчера", "Yesterday"))
+    } else if crate::i18n::en() {
+        format!("{} {d}, {y}", MONTHS_EN.get((mo as usize).wrapping_sub(1)).copied().unwrap_or(""))
     } else {
         format!("{d} {} {y}", MONTHS.get((mo as usize).wrapping_sub(1)).copied().unwrap_or(""))
     };
@@ -132,22 +144,22 @@ impl Shell {
                         let (state, status) = match &d.state {
                             State::Running => {
                                 let mut parts = vec![match d.total {
-                                    Some(t) => format!("{} из {}", human_size(d.got), human_size(t)),
+                                    Some(t) => crate::tf!("{} из {}", "{} of {}", human_size(d.got), human_size(t)),
                                     None => human_size(d.got),
                                 }];
                                 if d.rate > 0.0 {
-                                    parts.push(format!("{}/с", human_size(d.rate as u64)));
+                                    parts.push(crate::tf!("{}/с", "{}/s", human_size(d.rate as u64)));
                                 }
                                 if let Some(eta) = d.eta() {
-                                    parts.push(format!("ещё {}", human_time(eta)));
+                                    parts.push(crate::tf!("ещё {}", "{} left", human_time(eta)));
                                 }
                                 ("run", parts.join(" · "))
                             }
-                            State::Asking => ("run", String::from("куда сохранить?")),
-                            State::Probing | State::Page => ("run", String::from("проверка ссылки…")),
-                            State::Done(path) => ("done", format!("готово · {} · {}", human_size(d.got), path.display())),
-                            State::Failed(e) => ("fail", format!("ошибка: {e}")),
-                            State::Cancelled => ("fail", String::from("отменено")),
+                            State::Asking => ("run", String::from(crate::i18n::t("куда сохранить?", "where to save?"))),
+                            State::Probing | State::Page => ("run", String::from(crate::i18n::t("проверка ссылки…", "checking link…"))),
+                            State::Done(path) => ("done", crate::tf!("готово · {} · {}", "done · {} · {}", human_size(d.got), path.display())),
+                            State::Failed(e) => ("fail", crate::tf!("ошибка: {e}", "error: {e}")),
+                            State::Cancelled => ("fail", String::from(crate::i18n::t("отменено", "cancelled"))),
                         };
                         obj(vec![("id", n(d.id)), ("title", s(&d.name)), ("url", s(&d.url)), ("state", s(state)), ("status", s(status)), ("percent", n(percent))])
                     })
@@ -182,7 +194,10 @@ impl Shell {
             (blocker.filter_rules, blocker.blocked_total)
         };
         let filters = if self.webui.filters_note.is_empty() {
-            format!("EasyList, EasyPrivacy, RuAdList: правил {rules} · заблокировано за сеанс: {blocked}")
+            crate::tf!(
+                "EasyList, EasyPrivacy, RuAdList: правил {rules} · заблокировано за сеанс: {blocked}",
+                "EasyList, EasyPrivacy, RuAdList: {rules} rules · blocked this session: {blocked}"
+            )
         } else {
             self.webui.filters_note.clone()
         };
@@ -199,6 +214,8 @@ impl Shell {
             ("home", s(&settings.home)),
             ("restore_session", b(settings.restore_session)),
             ("check_updates", b(settings.check_updates)),
+            ("language", s(&settings.language)),
+            ("lang", s(crate::i18n::code())),
             ("smooth_scroll", b(settings.smooth_scroll)),
             ("gpu", b(settings.gpu)),
             ("gpu_available", b(self.gpu_available)),
@@ -256,8 +273,8 @@ impl Shell {
         if let Some(result) = done {
             self.tools.filters_busy = false;
             let note = match result {
-                Ok(text) => format!("Списки обновлены: {} доменов", self.delegate.blocker.borrow_mut().store_filters(&text)),
-                Err(e) => format!("Списки не скачались: {e}"),
+                Ok(text) => crate::tf!("Списки обновлены: {} доменов", "Lists updated: {} domains", self.delegate.blocker.borrow_mut().store_filters(&text)),
+                Err(e) => crate::tf!("Списки не скачались: {e}", "Couldn't download the lists: {e}"),
             };
             self.webui.filters_note = note.clone();
             self.toast(note);
@@ -343,6 +360,12 @@ impl Shell {
             "search" => {
                 s.search = Search::from_id(value);
                 shared = Some(("search", s.search.id().to_string()));
+            }
+            "language" => {
+                if matches!(value, "auto" | "ru" | "en") {
+                    s.language = value.to_string();
+                    crate::i18n::apply(value);
+                }
             }
             "home" => {
                 s.home = if value.trim().is_empty() { String::from("obsos://newtab") } else { value.trim().to_string() };
@@ -440,18 +463,22 @@ impl Shell {
                 self.profile.save_look(&look);
                 self.profile.settings.look = look;
                 self.profile.save_settings();
-                self.toast(format!("Тема «{}» сохранена", arg.trim()));
+                self.toast(crate::tf!("Тема «{}» сохранена", "Theme “{}” saved", look_name(arg.trim())));
             }
             "delete_look" if self.profile.settings.looks.len() > 1 => {
                 self.profile.delete_look(arg);
-                self.toast(format!("Тема «{arg}» удалена"));
+                self.toast(crate::tf!("Тема «{}» удалена", "Theme “{}” deleted", look_name(arg)));
             }
             "search" => self.webui.history_query = arg.to_string(),
             "update_filters" => self.update_filters(),
             "set_master" => {
                 if let Some(vault) = self.vault.as_mut() {
                     vault.set_master(arg);
-                    self.toast(if arg.is_empty() { "Мастер-пароль снят" } else { "Мастер-пароль сохранён" });
+                    self.toast(if arg.is_empty() {
+                        crate::i18n::t("Мастер-пароль снят", "Master password removed")
+                    } else {
+                        crate::i18n::t("Мастер-пароль сохранён", "Master password saved")
+                    });
                 }
             }
             "clear_history" => self.modal = Some(Modal::Rollback(String::from("\u{0}history"))),

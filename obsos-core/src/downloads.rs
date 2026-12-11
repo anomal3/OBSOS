@@ -156,7 +156,7 @@ impl Downloads {
             let opened = crate::net::open(&request.url, request.cookie.as_deref(), request.referer.as_deref());
             match opened {
                 Ok(o) if (200..300).contains(&o.status) => run(items, id, o, request.name, ask, dir, rx, cancel),
-                Ok(o) => finish(&items, id, State::Failed(format!("сервер ответил {}", o.status))),
+                Ok(o) => finish(&items, id, State::Failed(crate::tf!("сервер ответил {}", "server returned {}", o.status))),
                 Err(e) => finish(&items, id, State::Failed(e)),
             }
         });
@@ -372,7 +372,7 @@ fn run(
         }
         crate::net::unique_path(&dir, &name)
     };
-    let shown = path.file_name().and_then(|n| n.to_str()).unwrap_or("файл").to_string();
+    let shown = path.file_name().and_then(|n| n.to_str()).unwrap_or(crate::i18n::t("файл", "file")).to_string();
     let part = path.with_file_name(format!("{shown}.part"));
     if let Some(item) = items.lock().expect("downloads").iter_mut().find(|i| i.id == id) {
         item.name = shown.clone();
@@ -414,7 +414,7 @@ fn run(
                 }
                 finish(&items, id, State::Done(path))
             }
-            Err(e) => finish(&items, id, State::Failed(format!("переименование: {e}"))),
+            Err(e) => finish(&items, id, State::Failed(crate::tf!("переименование: {e}", "rename: {e}"))),
         },
         Err(_) if cancel.load(Ordering::Relaxed) => finish(&items, id, State::Cancelled),
         Err(e) => finish(&items, id, State::Failed(e)),
@@ -460,23 +460,25 @@ pub fn maybe_download(url: &url::Url) -> bool {
 }
 
 pub fn human_size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    const UNITS_RU: [&str; 5] = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    const UNITS_EN: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let units = if crate::i18n::en() { UNITS_EN } else { UNITS_RU };
     let mut value = bytes as f64;
     let mut unit = 0;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
+    while value >= 1024.0 && unit < units.len() - 1 {
         value /= 1024.0;
         unit += 1;
     }
-    if unit == 0 { format!("{bytes} {}", UNITS[0]) } else { format!("{value:.1} {}", UNITS[unit]) }
+    if unit == 0 { format!("{bytes} {}", units[0]) } else { format!("{value:.1} {}", units[unit]) }
 }
 
 pub fn human_time(secs: u64) -> String {
     if secs < 60 {
-        format!("{secs} с")
+        crate::tf!("{secs} с", "{secs} s")
     } else if secs < 3600 {
-        format!("{} мин {} с", secs / 60, secs % 60)
+        crate::tf!("{} мин {} с", "{} min {} s", secs / 60, secs % 60)
     } else {
-        format!("{} ч {} мин", secs / 3600, secs % 3600 / 60)
+        crate::tf!("{} ч {} мин", "{} h {} min", secs / 3600, secs % 3600 / 60)
     }
 }
 

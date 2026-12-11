@@ -101,7 +101,7 @@ impl Platform for Desktop {
         // Только веб: `rundll32 …FileProtocolHandler` по `file:` запустил бы
         // программу.
         if !url.starts_with("http://") && !url.starts_with("https://") {
-            return Err(String::from("только веб-адреса"));
+            return Err(obsos_core::i18n::t("только веб-адреса", "web addresses only").to_string());
         }
         if cfg!(windows) {
             // Без cmd: знаки `&` в адресе не разбираются как команды.

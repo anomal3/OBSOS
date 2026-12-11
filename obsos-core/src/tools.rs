@@ -46,7 +46,7 @@ pub fn leak_count(password: &str) -> Result<u64, String> {
         .header("Add-Padding", "true");
     let response = crate::net::Client.send(&request)?;
     if response.status != 200 {
-        return Err(format!("сервер ответил {}", response.status));
+        return Err(crate::tf!("сервер ответил {}", "server returned {}", response.status));
     }
     let text = String::from_utf8_lossy(&response.body);
     Ok(text
@@ -144,10 +144,10 @@ fn csv_rows(text: &str) -> Vec<Vec<String>> {
 /// (`"url","username","password",…`): колонки ищутся по заголовку.
 pub fn parse_passwords_csv(text: &str) -> Result<Vec<(String, String, String)>, String> {
     let rows = csv_rows(text.trim_start_matches('\u{feff}'));
-    let header: Vec<String> = rows.first().ok_or("файл пустой")?.iter().map(|h| h.trim().to_ascii_lowercase()).collect();
+    let header: Vec<String> = rows.first().ok_or(crate::i18n::t("файл пустой", "the file is empty"))?.iter().map(|h| h.trim().to_ascii_lowercase()).collect();
     let col = |names: &[&str]| header.iter().position(|h| names.contains(&h.as_str()));
     let (Some(url), Some(user), Some(pass)) = (col(&["url", "origin", "login_uri", "website"]), col(&["username", "login", "user", "login_username"]), col(&["password", "login_password"])) else {
-        return Err(String::from("нет колонок url, username, password"));
+        return Err(crate::i18n::t("нет колонок url, username, password", "no url, username, password columns").to_string());
     };
     Ok(rows
         .iter()

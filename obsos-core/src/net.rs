@@ -14,6 +14,8 @@ use std::time::Duration;
 
 use browser_sync::remote::{Http, Request, Response};
 
+use crate::i18n::t;
+
 pub struct Client;
 
 fn tls_config() -> Arc<rustls::ClientConfig> {
@@ -41,18 +43,18 @@ struct Target {
 }
 
 fn parse_target(url: &str) -> Result<Target, String> {
-    let (scheme, rest) = url.split_once("://").ok_or_else(|| format!("адрес без схемы: {url}"))?;
+    let (scheme, rest) = url.split_once("://").ok_or_else(|| crate::tf!("адрес без схемы: {url}", "address without a scheme: {url}"))?;
     let tls = match scheme {
         "https" => true,
         "http" => false,
-        _ => return Err(format!("схема {scheme} не поддерживается")),
+        _ => return Err(crate::tf!("схема {scheme} не поддерживается", "scheme {scheme} is not supported")),
     };
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
     };
     let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) if !h.contains(']') || h.ends_with(']') => (h, p.parse().map_err(|_| format!("порт: {p}"))?),
+        Some((h, p)) if !h.contains(']') || h.ends_with(']') => (h, p.parse().map_err(|_| crate::tf!("порт: {p}", "port: {p}"))?),
         _ => (authority, if tls { 443 } else { 80 }),
     };
     Ok(Target { tls, host: host.trim_matches(|c| c == '[' || c == ']').to_string(), port, path: path.to_string() })
@@ -63,7 +65,7 @@ fn connect(target: &Target) -> Result<TcpStream, String> {
         .to_socket_addrs()
         .map_err(|e| format!("DNS {}: {e}", target.host))?
         .collect();
-    let mut last = String::from("нет адресов");
+    let mut last = t("нет адресов", "no addresses").to_string();
     for addr in addrs {
         match TcpStream::connect_timeout(&addr, Duration::from_secs(15)) {
             Ok(stream) => {
@@ -74,7 +76,7 @@ fn connect(target: &Target) -> Result<TcpStream, String> {
             Err(e) => last = format!("{addr}: {e}"),
         }
     }
-    Err(format!("соединение с {}: {last}", target.host))
+    Err(crate::tf!("соединение с {}: {last}", "connection to {}: {last}", target.host))
 }
 
 /// Прочитать всё до закрытия. TLS-сервер, закрывший соединение без
@@ -88,10 +90,10 @@ fn read_all(stream: &mut dyn Read) -> Result<Vec<u8>, String> {
             Ok(n) => out.extend_from_slice(&buf[..n]),
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && !out.is_empty() => break,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(format!("чтение ответа: {e}")),
+            Err(e) => return Err(crate::tf!("чтение ответа: {e}", "reading response: {e}")),
         }
         if out.len() > 64 * 1024 * 1024 {
-            return Err(String::from("ответ больше 64 МиБ"));
+            return Err(t("ответ больше 64 МиБ", "response larger than 64 MiB").to_string());
         }
     }
     Ok(out)
@@ -100,15 +102,15 @@ fn read_all(stream: &mut dyn Read) -> Result<Vec<u8>, String> {
 fn dechunk(mut body: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     loop {
-        let line_end = body.windows(2).position(|w| w == b"\r\n").ok_or("chunked: нет конца строки размера")?;
-        let size_text = std::str::from_utf8(&body[..line_end]).map_err(|_| "chunked: размер")?;
-        let size = usize::from_str_radix(size_text.split(';').next().unwrap_or("").trim(), 16).map_err(|_| "chunked: размер")?;
+        let line_end = body.windows(2).position(|w| w == b"\r\n").ok_or(t("chunked: нет конца строки размера", "chunked: no end of size line"))?;
+        let size_text = std::str::from_utf8(&body[..line_end]).map_err(|_| t("chunked: размер", "chunked: size"))?;
+        let size = usize::from_str_radix(size_text.split(';').next().unwrap_or("").trim(), 16).map_err(|_| t("chunked: размер", "chunked: size"))?;
         body = &body[line_end + 2..];
         if size == 0 {
             return Ok(out);
         }
         if body.len() < size {
-            return Err(String::from("chunked: оборванный кусок"));
+            return Err(t("chunked: оборванный кусок", "chunked: truncated chunk").to_string());
         }
         out.extend_from_slice(&body[..size]);
         body = body.get(size + 2..).unwrap_or(&[]);
@@ -116,11 +118,11 @@ fn dechunk(mut body: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn parse_response(raw: &[u8]) -> Result<Response, String> {
-    let head_end = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or("нет заголовков ответа")?;
+    let head_end = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or(t("нет заголовков ответа", "no response headers"))?;
     let head = String::from_utf8_lossy(&raw[..head_end]);
     let mut lines = head.split("\r\n");
     let status_line = lines.next().unwrap_or("");
-    let status: u16 = status_line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).ok_or_else(|| format!("строка статуса: {status_line}"))?;
+    let status: u16 = status_line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).ok_or_else(|| crate::tf!("строка статуса: {status_line}", "status line: {status_line}"))?;
     let headers: Vec<(String, String)> = lines
         .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_string(), v.trim().to_string())))
         .collect();
@@ -153,14 +155,14 @@ fn once(request: &Request) -> Result<Response, String> {
     head.push_str("\r\n");
     let tcp = connect(&target)?;
     let raw = if target.tls {
-        let name = rustls::pki_types::ServerName::try_from(target.host.clone()).map_err(|e| format!("имя сервера: {e}"))?;
+        let name = rustls::pki_types::ServerName::try_from(target.host.clone()).map_err(|e| crate::tf!("имя сервера: {e}", "server name: {e}"))?;
         let conn = rustls::ClientConnection::new(tls_config(), name).map_err(|e| format!("TLS: {e}"))?;
         let mut stream = rustls::StreamOwned::new(conn, tcp);
         stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&request.body)).and_then(|_| stream.flush()).map_err(|e| format!("TLS {}: {e}", target.host))?;
         read_all(&mut stream)?
     } else {
         let mut stream = tcp;
-        stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&request.body)).map_err(|e| format!("отправка: {e}"))?;
+        stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&request.body)).map_err(|e| crate::tf!("отправка: {e}", "sending: {e}"))?;
         read_all(&mut stream)?
     };
     parse_response(&raw)
@@ -198,7 +200,7 @@ impl Http for Client {
             }
             current.url = next;
         }
-        Err(String::from("слишком много перенаправлений"))
+        Err(t("слишком много перенаправлений", "too many redirects").to_string())
     }
 }
 
@@ -278,7 +280,7 @@ impl Opened {
         loop {
             if cancel.load(Ordering::Relaxed) {
                 drop(out);
-                return fail(String::from("отменено"));
+                return fail(t("отменено", "cancelled").to_string());
             }
             let mut finished = false;
             if !data.is_empty() {
@@ -298,7 +300,7 @@ impl Opened {
                 };
                 if let Err(e) = out.write_all(piece) {
                     drop(out);
-                    return fail(format!("запись: {e}"));
+                    return fail(crate::tf!("запись: {e}", "writing: {e}"));
                 }
                 hasher.update(piece);
                 got += piece.len() as u64;
@@ -324,7 +326,7 @@ impl Opened {
             if n == 0 {
                 if chunked || total.is_some_and(|t| got < t) {
                     drop(out);
-                    return fail(format!("соединение оборвалось на {got} байт"));
+                    return fail(crate::tf!("соединение оборвалось на {got} байт", "connection dropped after {got} bytes"));
                 }
                 break;
             }
@@ -332,7 +334,7 @@ impl Opened {
         }
         if let Err(e) = out.flush() {
             drop(out);
-            return fail(format!("запись: {e}"));
+            return fail(crate::tf!("запись: {e}", "writing: {e}"));
         }
         progress(got, Some(got));
         let hex: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
@@ -365,14 +367,14 @@ pub fn open(url: &str, cookie: Option<&str>, referer: Option<&str>) -> Result<Op
         head.push_str("\r\n");
         let tcp = connect(&target)?;
         let mut stream: Box<dyn Read + Send> = if target.tls {
-            let name = rustls::pki_types::ServerName::try_from(target.host.clone()).map_err(|e| format!("имя сервера: {e}"))?;
+            let name = rustls::pki_types::ServerName::try_from(target.host.clone()).map_err(|e| crate::tf!("имя сервера: {e}", "server name: {e}"))?;
             let conn = rustls::ClientConnection::new(tls_config(), name).map_err(|e| format!("TLS: {e}"))?;
             let mut s = rustls::StreamOwned::new(conn, tcp);
             s.write_all(head.as_bytes()).and_then(|_| s.flush()).map_err(|e| format!("TLS {}: {e}", target.host))?;
             Box::new(s)
         } else {
             let mut s = tcp;
-            s.write_all(head.as_bytes()).map_err(|e| format!("отправка: {e}"))?;
+            s.write_all(head.as_bytes()).map_err(|e| crate::tf!("отправка: {e}", "sending: {e}"))?;
             Box::new(s)
         };
         let mut raw = Vec::new();
@@ -383,27 +385,27 @@ pub fn open(url: &str, cookie: Option<&str>, referer: Option<&str>) -> Result<Op
             }
             let n = read_some(&mut *stream, &mut buf)?;
             if n == 0 {
-                return Err(String::from("сервер закрыл соединение до заголовков"));
+                return Err(t("сервер закрыл соединение до заголовков", "server closed the connection before headers").to_string());
             }
             raw.extend_from_slice(&buf[..n]);
             if raw.len() > 256 * 1024 {
-                return Err(String::from("заголовки ответа слишком длинные"));
+                return Err(t("заголовки ответа слишком длинные", "response headers too long").to_string());
             }
         };
         let head_text = String::from_utf8_lossy(&raw[..head_end]).to_string();
         let rest = raw[head_end + 4..].to_vec();
         let mut lines = head_text.split("\r\n");
-        let status: u16 = lines.next().and_then(|l| l.split_whitespace().nth(1)).and_then(|s| s.parse().ok()).ok_or("строка статуса")?;
+        let status: u16 = lines.next().and_then(|l| l.split_whitespace().nth(1)).and_then(|s| s.parse().ok()).ok_or(t("строка статуса", "status line"))?;
         let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))).collect();
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
-            let location = headers.iter().find(|(k, _)| k == "location").map(|(_, v)| v.clone()).ok_or("перенаправление без адреса")?;
+            let location = headers.iter().find(|(k, _)| k == "location").map(|(_, v)| v.clone()).ok_or(t("перенаправление без адреса", "redirect without a location"))?;
             let base = url::Url::parse(&current).map_err(|e| e.to_string())?;
             current = base.join(&location).map_err(|e| e.to_string())?.to_string();
             continue;
         }
         return Ok(Opened { url: current, status, headers, stream, rest });
     }
-    Err(String::from("слишком много перенаправлений"))
+    Err(t("слишком много перенаправлений", "too many redirects").to_string())
 }
 
 fn read_some(stream: &mut dyn Read, buf: &mut [u8]) -> Result<usize, String> {
@@ -412,7 +414,7 @@ fn read_some(stream: &mut dyn Read, buf: &mut [u8]) -> Result<usize, String> {
             Ok(n) => return Ok(n),
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(0),
-            Err(e) => return Err(format!("чтение: {e}")),
+            Err(e) => return Err(crate::tf!("чтение: {e}", "reading: {e}")),
         }
     }
 }
@@ -433,14 +435,14 @@ impl Dechunker {
             match self.left {
                 None => {
                     let Some(end) = self.pending.windows(2).position(|w| w == b"\r\n") else { return Ok(false) };
-                    let text = std::str::from_utf8(&self.pending[..end]).map_err(|_| "chunked: размер")?;
+                    let text = std::str::from_utf8(&self.pending[..end]).map_err(|_| t("chunked: размер", "chunked: size"))?;
                     let text = text.split(';').next().unwrap_or("").trim();
                     if text.is_empty() {
                         // Пустая строка — хвост прошлого куска.
                         self.pending.drain(..end + 2);
                         continue;
                     }
-                    let size = usize::from_str_radix(text, 16).map_err(|_| "chunked: размер")?;
+                    let size = usize::from_str_radix(text, 16).map_err(|_| t("chunked: размер", "chunked: size"))?;
                     self.pending.drain(..end + 2);
                     if size == 0 {
                         return Ok(true);

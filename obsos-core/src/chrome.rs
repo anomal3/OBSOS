@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use egui::{Align2, Color32, CornerRadius, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
+use crate::i18n::t;
 use crate::profile::{Look, TabsAt};
 use crate::shell::{Action, Favicon, Infobar, Panel, Shell, TABSTRIP_H, TOOLBAR_H, TOOLBAR_H_COMPACT};
 use crate::ui::{BRAND_H, NEW_TAB_H, Palette, TAB_ROW_H, clip, mix};
@@ -336,9 +337,9 @@ fn sidebar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions: &m
                 // Окно инкогнито видно сразу: метка рядом с именем.
                 let badge = Rect::from_min_size(pos2(name.right() + 8.0, rect.center().y - 10.0), vec2(80.0, 20.0));
                 ui.painter().rect_filled(badge, 3.0, mix(p.accent, p.sidebar, 0.35));
-                ui.painter().text(badge.center(), Align2::CENTER_CENTER, "инкогнито", FontId::proportional(11.5), Color32::WHITE);
+                ui.painter().text(badge.center(), Align2::CENTER_CENTER, t("инкогнито", "incognito"), FontId::proportional(11.5), Color32::WHITE);
             }
-            let new_tab = egui::Button::new(RichText::new("+  Новая вкладка").color(p.text)).fill(mix(p.sidebar, p.text, 0.08)).corner_radius(4);
+            let new_tab = egui::Button::new(RichText::new(t("+  Новая вкладка", "+  New tab")).color(p.text)).fill(mix(p.sidebar, p.text, 0.08)).corner_radius(4);
             if ui.add_sized([width, NEW_TAB_H], new_tab).on_hover_text("Ctrl+T").clicked() {
                 actions.push(Action::NewTab);
             }
@@ -355,18 +356,18 @@ fn sidebar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions: &m
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
-                    if icon_button(ui, Icon::Gear, true, "Настройки (Ctrl+,)", p) {
+                    if icon_button(ui, Icon::Gear, true, t("Настройки (Ctrl+,)", "Settings (Ctrl+,)"), p) {
                         actions.push(Action::OpenPage("settings"));
                     }
                     let other = if look.tabs == TabsAt::Left { TabsAt::Right } else { TabsAt::Left };
-                    if icon_button(ui, Icon::Layout(TabsAt::Top), true, "Вкладки сверху", p) {
+                    if icon_button(ui, Icon::Layout(TabsAt::Top), true, t("Вкладки сверху", "Tabs on top"), p) {
                         actions.push(Action::SetTabs(TabsAt::Top));
                     }
-                    if icon_button(ui, Icon::Layout(other), true, if other == TabsAt::Right { "Вкладки справа" } else { "Вкладки слева" }, p) {
+                    if icon_button(ui, Icon::Layout(other), true, if other == TabsAt::Right { t("Вкладки справа", "Tabs on the right") } else { t("Вкладки слева", "Tabs on the left") }, p) {
                         actions.push(Action::SetTabs(other));
                     }
                     let synced = shell.account().is_some();
-                    let label = if shell.syncer.busy > 0 { "синхронизация…" } else if synced { "синхронизация" } else { "без синхронизации" };
+                    let label = if shell.syncer.busy > 0 { t("синхронизация…", "syncing…") } else if synced { t("синхронизация", "synced") } else { t("без синхронизации", "not synced") };
                     if ui.add(egui::Button::new(RichText::new(label).size(11.5).color(p.dim)).frame(false).truncate()).clicked() {
                         actions.push(Action::Panel(Panel::Sync));
                     }
@@ -391,7 +392,7 @@ fn tabstrip(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions: &
                 if shell.profile.private {
                     let (badge, _) = ui.allocate_exact_size(vec2(80.0, 24.0), Sense::hover());
                     ui.painter().rect_filled(badge, 3.0, mix(p.accent, p.sidebar, 0.35));
-                    ui.painter().text(badge.center(), Align2::CENTER_CENTER, "инкогнито", FontId::proportional(11.5), Color32::WHITE);
+                    ui.painter().text(badge.center(), Align2::CENTER_CENTER, t("инкогнито", "incognito"), FontId::proportional(11.5), Color32::WHITE);
                     ui.add_space(6.0);
                 }
                 let n = shell.tabs.len().max(1) as f32;
@@ -400,7 +401,7 @@ fn tabstrip(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions: &
                     tab(ui, shell, i, vec2(width, TABSTRIP_H as f32 - 4.0), look, p, actions);
                 }
                 ui.add_space(4.0);
-                if icon_button(ui, Icon::Plus, true, "Новая вкладка (Ctrl+T)", p) {
+                if icon_button(ui, Icon::Plus, true, t("Новая вкладка (Ctrl+T)", "New tab (Ctrl+T)"), p) {
                     actions.push(Action::NewTab);
                 }
             });
@@ -562,26 +563,26 @@ pub fn tab_menu(ctx: &egui::Context, shell: &mut Shell, p: &Palette, actions: &m
                 actions.push(action);
                 done = true;
             };
-            if item(ui, Some(Icon::Plus), "Новая вкладка", "Ctrl+T", p) {
+            if item(ui, Some(Icon::Plus), t("Новая вкладка", "New tab"), "Ctrl+T", p) {
                 choose(Action::NewTab);
             }
-            if item(ui, Some(Icon::Reload), "Обновить", "F5", p) {
+            if item(ui, Some(Icon::Reload), t("Обновить", "Reload"), "F5", p) {
                 choose(Action::ReloadTab(index));
             }
-            if item(ui, None, "Дублировать", "", p) {
+            if item(ui, None, t("Дублировать", "Duplicate"), "", p) {
                 choose(Action::Duplicate(index));
             }
-            if item(ui, Some(Icon::Close), "Закрыть", "Ctrl+W", p) {
+            if item(ui, Some(Icon::Close), t("Закрыть", "Close"), "Ctrl+W", p) {
                 choose(Action::Close(index));
             }
-            if item(ui, None, "Закрыть остальные", "", p) {
+            if item(ui, None, t("Закрыть остальные", "Close other tabs"), "", p) {
                 choose(Action::CloseOthers(index));
             }
-            if item(ui, None, "Вернуть закрытую", "Ctrl+Shift+T", p) {
+            if item(ui, None, t("Вернуть закрытую", "Reopen closed tab"), "Ctrl+Shift+T", p) {
                 choose(Action::Reopen);
             }
             separator(ui, p);
-            ui.label(RichText::new("  Вкладки").size(11.5).color(p.dim));
+            ui.label(RichText::new(t("  Вкладки", "  Tabs")).size(11.5).color(p.dim));
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
                 for at in TabsAt::ALL {
@@ -625,30 +626,30 @@ pub fn main_menu(ctx: &egui::Context, shell: &mut Shell, p: &Palette, actions: &
                     actions.push(action);
                     close = true;
                 };
-                if item(ui, Some(Icon::Plus), "Новая вкладка", "Ctrl+T", p) {
+                if item(ui, Some(Icon::Plus), t("Новая вкладка", "New tab"), "Ctrl+T", p) {
                     run(Action::NewTab);
                 }
-                if shell.gpu_active && item(ui, Some(Icon::External), "Новое окно", "Ctrl+N", p) {
+                if shell.gpu_active && item(ui, Some(Icon::External), t("Новое окно", "New window"), "Ctrl+N", p) {
                     run(Action::NewWindow);
                 }
-                if item(ui, Some(Icon::Incognito), "Новое окно инкогнито", "Ctrl+Shift+N", p) {
+                if item(ui, Some(Icon::Incognito), t("Новое окно инкогнито", "New incognito window"), "Ctrl+Shift+N", p) {
                     run(Action::PrivateWindow);
                 }
                 separator(ui, p);
-                if item(ui, Some(Icon::Clock), "История", "Ctrl+H", p) {
+                if item(ui, Some(Icon::Clock), t("История", "History"), "Ctrl+H", p) {
                     run(Action::OpenPage("history"));
                 }
-                if item(ui, Some(Icon::Download), "Загрузки", "Ctrl+J", p) {
+                if item(ui, Some(Icon::Download), t("Загрузки", "Downloads"), "Ctrl+J", p) {
                     run(Action::OpenPage("downloads"));
                 }
-                if item(ui, Some(Icon::Star(false)), "Закладки", "Ctrl+Shift+O", p) {
+                if item(ui, Some(Icon::Star(false)), t("Закладки", "Bookmarks"), "Ctrl+Shift+O", p) {
                     run(Action::OpenPage("bookmarks"));
                 }
                 let mut panel = None;
                 for (target, icon, text) in [
-                    (Panel::Passwords, Icon::Key, "Пароли"),
-                    (Panel::RemoteTabs, Icon::Devices, "Вкладки других устройств"),
-                    (Panel::Sync, Icon::Sync, "Синхронизация"),
+                    (Panel::Passwords, Icon::Key, t("Пароли", "Passwords")),
+                    (Panel::RemoteTabs, Icon::Devices, t("Вкладки других устройств", "Tabs from other devices")),
+                    (Panel::Sync, Icon::Sync, t("Синхронизация", "Sync")),
                 ] {
                     if item(ui, Some(icon), text, "", p) {
                         panel = Some(target);
@@ -658,12 +659,12 @@ pub fn main_menu(ctx: &egui::Context, shell: &mut Shell, p: &Palette, actions: &
                 let zoom = shell.tabs.get(shell.active).map(|t| t.zoom).unwrap_or(1.0);
                 ui.horizontal(|ui| {
                     ui.add_space(38.0);
-                    ui.label(RichText::new("Масштаб").size(13.5));
+                    ui.label(RichText::new(t("Масштаб", "Zoom")).size(13.5));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.add_sized([30.0, 26.0], egui::Button::new("+")).clicked() {
                             actions.push(Action::Zoom(1.1));
                         }
-                        if ui.add_sized([52.0, 26.0], egui::Button::new(format!("{:.0}%", zoom * 100.0))).on_hover_text("Сбросить (Ctrl+0)").clicked() {
+                        if ui.add_sized([52.0, 26.0], egui::Button::new(format!("{:.0}%", zoom * 100.0))).on_hover_text(t("Сбросить (Ctrl+0)", "Reset (Ctrl+0)")).clicked() {
                             actions.push(Action::Zoom(0.0));
                         }
                         if ui.add_sized([30.0, 26.0], egui::Button::new("−")).clicked() {
@@ -674,7 +675,7 @@ pub fn main_menu(ctx: &egui::Context, shell: &mut Shell, p: &Palette, actions: &
                 let current = shell.look().tabs;
                 ui.horizontal(|ui| {
                     ui.add_space(38.0);
-                    ui.label(RichText::new("Вкладки").size(13.5));
+                    ui.label(RichText::new(t("Вкладки", "Tabs")).size(13.5));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for at in TabsAt::ALL.into_iter().rev() {
@@ -694,42 +695,42 @@ pub fn main_menu(ctx: &egui::Context, shell: &mut Shell, p: &Palette, actions: &
                     actions.push(action);
                     close = true;
                 };
-                if item(ui, Some(Icon::Find), "Найти на странице", "Ctrl+F", p) {
+                if item(ui, Some(Icon::Find), t("Найти на странице", "Find on page"), "Ctrl+F", p) {
                     run(Action::FindOpen);
                 }
-                if item(ui, Some(Icon::Book), "Режим чтения", "F9", p) {
+                if item(ui, Some(Icon::Book), t("Режим чтения", "Reader mode"), "F9", p) {
                     run(Action::Reader);
                 }
-                if item(ui, None, "На весь экран", "F11", p) {
+                if item(ui, None, t("На весь экран", "Full screen"), "F11", p) {
                     run(Action::Fullscreen);
                 }
-                if item(ui, Some(Icon::External), "Открыть страницу в Chromium", "", p) {
+                if item(ui, Some(Icon::External), t("Открыть страницу в Chromium", "Open page in Chromium"), "", p) {
                     run(Action::Chromium(String::new()));
                 }
-                if item(ui, Some(Icon::Code), "Инструменты разработчика", "F12", p) {
+                if item(ui, Some(Icon::Code), t("Инструменты разработчика", "Developer tools"), "F12", p) {
                     panel = Some(Panel::DevTools);
                 }
-                if item(ui, Some(Icon::Script), "Скрипты и стили", "", p) {
+                if item(ui, Some(Icon::Script), t("Скрипты и стили", "Scripts and styles"), "", p) {
                     panel = Some(Panel::Scripts);
                 }
-                if item(ui, Some(Icon::Person), "Профили", "", p) {
+                if item(ui, Some(Icon::Person), t("Профили", "Profiles"), "", p) {
                     panel = Some(Panel::Profiles);
                 }
                 separator(ui, p);
-                if item(ui, Some(Icon::Gear), "Настройки", "Ctrl+,", p) {
+                if item(ui, Some(Icon::Gear), t("Настройки", "Settings"), "Ctrl+,", p) {
                     run(Action::OpenPage("settings"));
                 }
-                if item(ui, Some(Icon::Info), "О программе", "", p) {
+                if item(ui, Some(Icon::Info), t("О программе", "About"), "", p) {
                     run(Action::OpenPage("about"));
                 }
-                if item(ui, Some(Icon::Power), "Выход", "Ctrl+Shift+Q", p) {
+                if item(ui, Some(Icon::Power), t("Выход", "Exit"), "Ctrl+Shift+Q", p) {
                     run(Action::Quit);
                 }
                 if let Some(panel) = panel {
                     actions.push(Action::Panel(panel));
                 }
                 ui.add_space(2.0);
-                ui.label(RichText::new(format!("   Профиль: {} · {}", shell.profile.name, shell.profile.settings.device_name)).size(11.0).color(p.dim));
+                ui.label(RichText::new(crate::tf!("   Профиль: {} · {}", "   Profile: {} · {}", shell.profile.name, shell.profile.settings.device_name)).size(11.0).color(p.dim));
             });
         });
     });
@@ -810,13 +811,13 @@ pub fn toolbar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let (back, forward) = shell.active_view().map(|w| (w.can_go_back(), w.can_go_forward())).unwrap_or((false, false));
-                if icon_button(ui, Icon::Back, back, "Назад (Alt+←)", p) {
+                if icon_button(ui, Icon::Back, back, t("Назад (Alt+←)", "Back (Alt+←)"), p) {
                     actions.push(Action::Back);
                 }
-                if icon_button(ui, Icon::Forward, forward, "Вперёд (Alt+→)", p) {
+                if icon_button(ui, Icon::Forward, forward, t("Вперёд (Alt+→)", "Forward (Alt+→)"), p) {
                     actions.push(Action::Forward);
                 }
-                if icon_button(ui, Icon::Reload, true, "Обновить (F5)", p) {
+                if icon_button(ui, Icon::Reload, true, t("Обновить (F5)", "Reload (F5)"), p) {
                     actions.push(Action::Reload);
                 }
                 ui.add_space(2.0);
@@ -858,22 +859,22 @@ pub fn toolbar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions
                     paint_icon(ui.painter(), lead, Icon::Search, p.dim);
                 } else if secure {
                     paint_icon(ui.painter(), lead, Icon::Lock, p.dim);
-                    ui.interact(lead, ui.id().with("lock"), Sense::hover()).on_hover_text("Соединение защищено (HTTPS)");
+                    ui.interact(lead, ui.id().with("lock"), Sense::hover()).on_hover_text(t("Соединение защищено (HTTPS)", "Connection is secure (HTTPS)"));
                 } else {
                     paint_icon(ui.painter(), lead, Icon::Info, if plain_http { warn } else { p.dim });
                     if plain_http {
-                        ui.interact(lead, ui.id().with("lock"), Sense::hover()).on_hover_text("Соединение не защищено (HTTP)");
+                        ui.interact(lead, ui.id().with("lock"), Sense::hover()).on_hover_text(t("Соединение не защищено (HTTP)", "Connection is not secure (HTTP)"));
                     }
                 }
                 let mut buttons = Vec::new();
                 if url.is_some() && !ours {
-                    buttons.push((Icon::Star(marked), "Закладка (Ctrl+D)"));
+                    buttons.push((Icon::Star(marked), t("Закладка (Ctrl+D)", "Bookmark (Ctrl+D)")));
                 }
                 if web {
-                    buttons.push((Icon::Book, "Режим чтения (F9)"));
+                    buttons.push((Icon::Book, t("Режим чтения (F9)", "Reader mode (F9)")));
                 }
                 if has_logins {
-                    buttons.push((Icon::Key, "Подставить сохранённый пароль"));
+                    buttons.push((Icon::Key, t("Подставить сохранённый пароль", "Fill saved password")));
                 }
                 let zoom = shell.tabs.get(shell.active).map(|t| t.zoom).unwrap_or(1.0);
                 let default_zoom = shell.profile.settings.page_zoom as f32 / 100.0;
@@ -905,12 +906,12 @@ pub fn toolbar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions
                     let response = ui.interact(r, ui.id().with("zoom"), Sense::click());
                     ui.painter().rect_filled(r, 3.0, if response.hovered() { p.hover } else { mix(p.field, p.text, 0.08) });
                     ui.painter().text(r.center(), Align2::CENTER_CENTER, format!("{:.0}%", zoom * 100.0), FontId::proportional(11.5), p.text);
-                    if response.on_hover_text("Вернуть обычный масштаб").clicked() {
+                    if response.on_hover_text(t("Вернуть обычный масштаб", "Reset zoom")).clicked() {
                         actions.push(Action::Zoom(0.0));
                     }
                 }
                 let text_rect = Rect::from_min_max(pos2(pill.left() + 32.0, pill.top() + 3.0), pos2(inner_right - 2.0, pill.bottom() - 3.0));
-                let hint = format!("Адрес или поиск в {}", shell.profile.settings.search.title());
+                let hint = crate::tf!("Адрес или поиск в {}", "Search {} or type a URL", shell.profile.settings.search.title());
                 let edit = egui::TextEdit::singleline(&mut shell.address)
                     .id(address_id)
                     .hint_text(hint)
@@ -944,11 +945,11 @@ pub fn toolbar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions
                     };
                     let count = shell.tabs.get(shell.active).map(|t| t.blocked).unwrap_or(0);
                     let tip = if !enabled {
-                        String::from("Блокировка рекламы выключена (Настройки)")
+                        t("Блокировка рекламы выключена (Настройки)", "Ad blocking is off (Settings)").to_string()
                     } else if allowed {
-                        format!("Реклама на {host} не блокируется — включить")
+                        crate::tf!("Реклама на {host} не блокируется — включить", "Ads are not blocked on {host} — turn on")
                     } else {
-                        format!("Заблокировано рекламы и трекеров: {count}. Щелчок — не блокировать на {host}")
+                        crate::tf!("Заблокировано рекламы и трекеров: {count}. Щелчок — не блокировать на {host}", "Ads and trackers blocked: {count}. Click to stop blocking on {host}")
                     };
                     let shield = icon_button_response(ui, Icon::Shield(enabled && !allowed), enabled, &tip, p);
                     if enabled && !allowed && count > 0 {
@@ -968,7 +969,7 @@ pub fn toolbar(ui: &mut Ui, shell: &mut Shell, look: &Look, p: &Palette, actions
                 } else {
                     shell.chrome.download_button = None;
                 }
-                let menu = icon_button_response(ui, Icon::Menu, true, "Меню (Alt+F)", p);
+                let menu = icon_button_response(ui, Icon::Menu, true, t("Меню (Alt+F)", "Menu (Alt+F)"), p);
                 shell.chrome.menu_button = Some(menu.rect);
                 if shell.panel == Some(Panel::Menu) {
                     ui.painter().rect_stroke(menu.rect, 4.0, Stroke::new(1.0_f32, p.accent), StrokeKind::Inside);
@@ -1071,7 +1072,7 @@ fn download_button(ui: &mut Ui, shell: &mut Shell, items: &[crate::downloads::It
         ui.painter().add(egui::Shape::line(vec![c + vec2(-3.5, 0.5), c + vec2(0.0, 4.2), c + vec2(3.5, 0.5)], s));
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
     }
-    if response.on_hover_text("Загрузки (Ctrl+J)").clicked() {
+    if response.on_hover_text(t("Загрузки (Ctrl+J)", "Downloads (Ctrl+J)")).clicked() {
         actions.push(Action::Panel(Panel::Downloads));
     }
 }
@@ -1168,21 +1169,21 @@ pub fn downloads_popup(ctx: &egui::Context, shell: &mut Shell, p: &Palette, acti
                 ui.set_width(width - 10.0);
                 ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
                 let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-                ui.painter().text(pos2(head.left() + 10.0, head.center().y), Align2::LEFT_CENTER, "Загрузки", FontId::proportional(14.5), p.text);
+                ui.painter().text(pos2(head.left() + 10.0, head.center().y), Align2::LEFT_CENTER, t("Загрузки", "Downloads"), FontId::proportional(14.5), p.text);
                 let folder = Rect::from_center_size(pos2(head.right() - 46.0, head.center().y), vec2(28.0, 26.0));
-                if popup_button(ui, folder, "folder", "Открыть папку загрузок", p, |painter, color| crate::ui::paint_folder(painter, folder, color)) {
+                if popup_button(ui, folder, "folder", t("Открыть папку загрузок", "Open downloads folder"), p, |painter, color| crate::ui::paint_folder(painter, folder, color)) {
                     let dir = shell.delegate.downloads.dir.borrow().clone();
                     let _ = std::fs::create_dir_all(&dir);
                     crate::window::show_in_folder(&dir);
                 }
                 let cross = Rect::from_center_size(pos2(head.right() - 16.0, head.center().y), vec2(28.0, 26.0));
-                if popup_button(ui, cross, "close", "Закрыть (Esc)", p, |painter, color| paint_icon(painter, cross, Icon::Close, color)) {
+                if popup_button(ui, cross, "close", t("Закрыть (Esc)", "Close (Esc)"), p, |painter, color| paint_icon(painter, cross, Icon::Close, color)) {
                     close = true;
                 }
                 separator(ui, p);
                 if items.iter().all(|d| !d.visible()) {
                     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, "Пока ничего не скачано", FontId::proportional(13.0), p.dim);
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, t("Пока ничего не скачано", "No downloads yet"), FontId::proportional(13.0), p.dim);
                 }
                 egui::ScrollArea::vertical().max_height((screen.bottom() - button.bottom() - 120.0).clamp(100.0, 380.0)).show(ui, |ui| {
                     for item in items.iter().rev().filter(|d| d.visible()).take(20) {
@@ -1220,10 +1221,10 @@ pub fn downloads_popup(ctx: &egui::Context, shell: &mut Shell, p: &Palette, acti
                         let (first, second) = (slot(0.0), slot(1.0));
                         match &item.state {
                             State::Done(path) => {
-                                if popup_button(ui, first, ("show", item.id), "Показать в папке", p, |painter, color| crate::ui::paint_folder(painter, first, color)) {
+                                if popup_button(ui, first, ("show", item.id), t("Показать в папке", "Show in folder"), p, |painter, color| crate::ui::paint_folder(painter, first, color)) {
                                     crate::ui::show_in_folder(path);
                                 }
-                                if popup_button(ui, second, ("remove", item.id), "Убрать из списка", p, |painter, color| paint_icon(painter, second, Icon::Close, color)) {
+                                if popup_button(ui, second, ("remove", item.id), t("Убрать из списка", "Remove from list"), p, |painter, color| paint_icon(painter, second, Icon::Close, color)) {
                                     shell.delegate.downloads.remove(item.id);
                                 }
                                 if response.clicked() {
@@ -1232,15 +1233,15 @@ pub fn downloads_popup(ctx: &egui::Context, shell: &mut Shell, p: &Palette, acti
                                 }
                             }
                             State::Failed(_) | State::Cancelled => {
-                                if popup_button(ui, first, ("remove", item.id), "Убрать из списка", p, |painter, color| paint_icon(painter, first, Icon::Close, color)) {
+                                if popup_button(ui, first, ("remove", item.id), t("Убрать из списка", "Remove from list"), p, |painter, color| paint_icon(painter, first, Icon::Close, color)) {
                                     shell.delegate.downloads.remove(item.id);
                                 }
-                                if popup_button(ui, second, ("retry", item.id), "Повторить", p, |painter, color| paint_icon(painter, second, Icon::Reload, color)) {
+                                if popup_button(ui, second, ("retry", item.id), t("Повторить", "Retry"), p, |painter, color| paint_icon(painter, second, Icon::Reload, color)) {
                                     actions.push(Action::Download(item.url.clone()));
                                 }
                             }
                             _ => {
-                                if popup_button(ui, first, ("cancel", item.id), "Отменить", p, |painter, color| paint_icon(painter, first, Icon::Close, color)) {
+                                if popup_button(ui, first, ("cancel", item.id), t("Отменить", "Cancel"), p, |painter, color| paint_icon(painter, first, Icon::Close, color)) {
                                     println!("browser: download cancel {}", crate::logs::text(&item.name));
                                     shell.delegate.downloads.cancel(item.id);
                                 }
@@ -1249,7 +1250,7 @@ pub fn downloads_popup(ctx: &egui::Context, shell: &mut Shell, p: &Palette, acti
                     }
                 });
                 separator(ui, p);
-                if item(ui, Some(Icon::Download), "Все загрузки", "", p) {
+                if item(ui, Some(Icon::Download), t("Все загрузки", "All downloads"), "", p) {
                     actions.push(Action::OpenPage("downloads"));
                     close = true;
                 }

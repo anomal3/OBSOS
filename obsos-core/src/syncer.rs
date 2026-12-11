@@ -63,7 +63,7 @@ fn with_remote<T>(account: &Account, f: impl FnOnce(&mut dyn remote::Remote) -> 
         return f(&mut folder);
     }
     let client = Client;
-    let mut boxed = remote::open(account, &client).ok_or_else(|| Error::Protocol("площадка".into()))?;
+    let mut boxed = remote::open(account, &client).ok_or_else(|| Error::Protocol(crate::i18n::t("площадка", "provider").into()))?;
     f(&mut *boxed)
 }
 

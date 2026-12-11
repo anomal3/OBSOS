@@ -12,6 +12,7 @@ use egui::{Align2, Color32, CornerRadius, FontId, Margin, Pos2, Rect, RichText, 
 use servo::{ContextMenuItem, RgbColor, SelectElementOptionOrOptgroup, SimpleDialog};
 
 use crate::chrome::{self, Icon, icon_button, paint_icon};
+use crate::i18n::t;
 use crate::profile::{Look, Rgb, TabsAt, now_ms};
 use crate::shell::{Action, Infobar, Modal, Panel, Shell};
 use crate::vault::Login;
@@ -126,9 +127,9 @@ fn when(ms: u64) -> String {
     let (y, mo, d, h, mi, _) = browser_sync::remote::civil(ms / 1000);
     let age = now_ms().saturating_sub(ms) / 1000;
     if age < 60 {
-        String::from("только что")
+        String::from(t("только что", "just now"))
     } else if age < 3600 {
-        format!("{} мин назад", age / 60)
+        crate::tf!("{} мин назад", "{} min ago", age / 60)
     } else {
         format!("{d:02}.{mo:02}.{y} {h:02}:{mi:02}")
     }
@@ -197,7 +198,7 @@ fn find_bar(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, act
         .show(ctx, |ui| {
             egui::Frame::new().fill(p.toolbar).corner_radius(4).inner_margin(Margin::symmetric(10, 6)).stroke(Stroke::new(1.0_f32, p.accent)).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let edit = ui.add(egui::TextEdit::singleline(&mut shell.find.text).id(id).hint_text("Найти на странице").desired_width(220.0));
+                    let edit = ui.add(egui::TextEdit::singleline(&mut shell.find.text).id(id).hint_text(t("Найти на странице", "Find in page")).desired_width(220.0));
                     if shell.find.focus {
                         edit.request_focus();
                         shell.find.focus = false;
@@ -209,14 +210,14 @@ fn find_bar(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, act
                         edit.request_focus();
                     }
                     let status = shell.find.status.borrow().clone();
-                    ui.label(RichText::new(if status == "0/0" { String::from("нет") } else { status }).small());
-                    if ui.small_button("Пред.").on_hover_text("Shift+Enter").clicked() {
+                    ui.label(RichText::new(if status == "0/0" { String::from(t("нет", "not found")) } else { status }).small());
+                    if ui.small_button(t("Пред.", "Prev")).on_hover_text("Shift+Enter").clicked() {
                         actions.push(Action::Find { back: true });
                     }
-                    if ui.small_button("След.").on_hover_text("Enter, Ctrl+G").clicked() {
+                    if ui.small_button(t("След.", "Next")).on_hover_text("Enter, Ctrl+G").clicked() {
                         actions.push(Action::Find { back: false });
                     }
-                    if icon_button(ui, Icon::Close, true, "Закрыть (Esc)", p) {
+                    if icon_button(ui, Icon::Close, true, t("Закрыть (Esc)", "Close (Esc)"), p) {
                         actions.push(Action::FindClose);
                     }
                 });
@@ -256,22 +257,22 @@ fn overlays(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, act
             egui::Frame::new().fill(p.toolbar).corner_radius(4).inner_margin(Margin::symmetric(12, 8)).stroke(Stroke::new(1.0_f32, p.accent)).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| match bar {
                     Infobar::SaveLogin(login) => {
-                        ui.label(format!("Сохранить пароль для {} ({})?", login.origin, if login.username.is_empty() { "без имени" } else { &login.username }));
-                        if ui.button("Сохранить").clicked() {
+                        ui.label(crate::tf!("Сохранить пароль для {} ({})?", "Save password for {} ({})?", login.origin, if login.username.is_empty() { t("без имени", "no name") } else { &login.username }));
+                        if ui.button(t("Сохранить", "Save")).clicked() {
                             shell.save_login(login.clone());
                             shell.infobars.remove(index);
-                        } else if ui.button("Никогда для этого сайта").clicked() {
+                        } else if ui.button(t("Никогда для этого сайта", "Never for this site")).clicked() {
                             shell.profile.put_shared(&format!("never/{}", login.origin), "1");
                             shell.infobars.remove(index);
-                        } else if ui.button("Не сейчас").clicked() {
+                        } else if ui.button(t("Не сейчас", "Not now")).clicked() {
                             shell.infobars.remove(index);
                         }
                     }
                     Infobar::ChooseLogin(origin) => {
-                        ui.label(format!("Войти на {origin} как:"));
+                        ui.label(crate::tf!("Войти на {origin} как:", "Sign in to {origin} as:"));
                         let id = shell.active_view().map(|w| w.id());
                         for login in shell.profile.logins_for(origin) {
-                            let name = if login.username.is_empty() { String::from("(без имени)") } else { login.username.clone() };
+                            let name = if login.username.is_empty() { String::from(t("(без имени)", "(no name)")) } else { login.username.clone() };
                             if ui.button(name).clicked() {
                                 if let Some(id) = id {
                                     shell.fill(id, &login);
@@ -279,24 +280,24 @@ fn overlays(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, act
                                 shell.infobars.retain(|b| !matches!(b, Infobar::ChooseLogin(_)));
                             }
                         }
-                        if ui.button("Закрыть").clicked() {
+                        if ui.button(t("Закрыть", "Close")).clicked() {
                             shell.infobars.retain(|b| !matches!(b, Infobar::ChooseLogin(_)));
                         }
                     }
                     Infobar::Unsupported { url, what } => {
                         let explain = if what == "MediaSource" {
-                            String::from("Сайт хочет потоковое видео (Media Source Extensions) — в движке Servo его нет.")
+                            String::from(t("Сайт хочет потоковое видео (Media Source Extensions) — в движке Servo его нет.", "This site wants streaming video (Media Source Extensions), which Servo doesn't support."))
                         } else {
-                            format!("Servo не умеет: {what}.")
+                            crate::tf!("Servo не умеет: {what}.", "Servo doesn't support: {what}.")
                         };
                         ui.label(explain);
-                        if ui.button("Открыть в Chromium").clicked() {
+                        if ui.button(t("Открыть в Chromium", "Open in Chromium")).clicked() {
                             actions.push(Action::Chromium(url.clone()));
                         }
-                        if ui.button("Подробнее").clicked() {
+                        if ui.button(t("Подробнее", "Learn more")).clicked() {
                             actions.push(Action::OpenUrl(crate::pages::unsupported_url(url, what).to_string()));
                         }
-                        if ui.button("Скрыть").clicked() {
+                        if ui.button(t("Скрыть", "Hide")).clicked() {
                             shell.infobars.retain(|b| !matches!(b, Infobar::Unsupported { .. }));
                         }
                     }
@@ -319,11 +320,11 @@ fn permission_bars(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palet
         egui::Frame::new().fill(p.toolbar).corner_radius(4).inner_margin(Margin::symmetric(12, 8)).stroke(Stroke::new(1.0_f32, p.accent)).show(ui, |ui| {
             ui.set_max_width((page.width() - 40.0).max(200.0));
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!("Сайт {host} просит доступ к {what}."));
-                if ui.button("Разрешить").clicked() {
+                ui.label(crate::tf!("Сайт {host} просит доступ к {what}.", "{host} wants to use your {what}."));
+                if ui.button(t("Разрешить", "Allow")).clicked() {
                     answer = Some(true);
                 }
-                if ui.button("Запретить").clicked() {
+                if ui.button(t("Запретить", "Block")).clicked() {
                     answer = Some(false);
                 }
             });
@@ -346,31 +347,31 @@ fn update_bar(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette) {
             ui.set_max_width((page.width() - 40.0).clamp(200.0, 520.0));
             ui.horizontal_wrapped(|ui| match &state {
                 State::Available { version, .. } => {
-                    ui.label(format!("Доступна новая версия OBSOS {version}."));
-                    if ui.button("Обновить").clicked() {
+                    ui.label(crate::tf!("Доступна новая версия OBSOS {version}.", "OBSOS {version} is available."));
+                    if ui.button(t("Обновить", "Update")).clicked() {
                         crate::update::install();
                     }
-                    if ui.button("Позже").clicked() {
+                    if ui.button(t("Позже", "Later")).clicked() {
                         crate::update::dismiss();
                     }
                 }
                 State::Downloading { version, got, total } => {
-                    let done = total.filter(|t| *t > 0).map(|t| format!("{} %", got * 100 / t)).unwrap_or_else(|| format!("{} МБ", got / (1024 * 1024)));
-                    ui.label(format!("Загрузка OBSOS {version}: {done}"));
+                    let done = total.filter(|t| *t > 0).map(|t| format!("{} %", got * 100 / t)).unwrap_or_else(|| crate::tf!("{} МБ", "{} MB", got / (1024 * 1024)));
+                    ui.label(crate::tf!("Загрузка OBSOS {version}: {done}", "Downloading OBSOS {version}: {done}"));
                 }
                 State::Ready { version } => {
-                    ui.label(format!("OBSOS {version} установлен."));
-                    if ui.button("Перезапустить").clicked() {
+                    ui.label(crate::tf!("OBSOS {version} установлен.", "OBSOS {version} is installed."));
+                    if ui.button(t("Перезапустить", "Restart")).clicked() {
                         crate::update::request_restart();
                         shell.quit = true;
                     }
-                    if ui.button("Позже").clicked() {
+                    if ui.button(t("Позже", "Later")).clicked() {
                         crate::update::dismiss();
                     }
                 }
                 State::Failed(error) => {
-                    ui.label(format!("Не удалось обновить: {error}"));
-                    if ui.button("Закрыть").clicked() {
+                    ui.label(crate::tf!("Не удалось обновить: {error}", "Update failed: {error}"));
+                    if ui.button(t("Закрыть", "Close")).clicked() {
                         crate::update::dismiss();
                     }
                 }
@@ -478,7 +479,7 @@ fn dialog(ctx: &egui::Context, shell: &mut Shell, panel: Panel, p: &Palette, act
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(panel_title(panel)).size(17.0).strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if icon_button(ui, Icon::Close, true, "Закрыть (Esc)", p) {
+                            if icon_button(ui, Icon::Close, true, t("Закрыть (Esc)", "Close (Esc)"), p) {
                                 shell.panel = None;
                             }
                         });
@@ -504,15 +505,15 @@ fn dialog(ctx: &egui::Context, shell: &mut Shell, panel: Panel, p: &Palette, act
 
 fn panel_title(panel: Panel) -> &'static str {
     match panel {
-        Panel::Menu => "Меню",
-        Panel::Bookmarks => "Закладки",
-        Panel::Passwords => "Пароли",
-        Panel::RemoteTabs => "Вкладки других устройств",
-        Panel::Sync => "Синхронизация",
-        Panel::Scripts => "Скрипты и стили",
-        Panel::Profiles => "Профили",
-        Panel::Downloads => "Загрузки",
-        Panel::DevTools => "Инструменты разработчика",
+        Panel::Menu => t("Меню", "Menu"),
+        Panel::Bookmarks => t("Закладки", "Bookmarks"),
+        Panel::Passwords => t("Пароли", "Passwords"),
+        Panel::RemoteTabs => t("Вкладки других устройств", "Tabs from other devices"),
+        Panel::Sync => t("Синхронизация", "Sync"),
+        Panel::Scripts => t("Скрипты и стили", "Scripts and styles"),
+        Panel::Profiles => t("Профили", "Profiles"),
+        Panel::Downloads => t("Загрузки", "Downloads"),
+        Panel::DevTools => t("Инструменты разработчика", "Developer tools"),
     }
 }
 
@@ -522,14 +523,14 @@ fn filter_box(ui: &mut Ui, shell: &mut Shell, hint: &str) -> String {
 }
 
 fn bookmarks(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
-    if ui.button("☆ Добавить текущую страницу").clicked() {
+    if ui.button(t("☆ Добавить текущую страницу", "☆ Bookmark this page")).clicked() {
         actions.push(Action::ToggleBookmark);
     }
-    let f = filter_box(ui, shell, "Найти в закладках");
+    let f = filter_box(ui, shell, t("Найти в закладках", "Search bookmarks"));
     let mut remove = None;
     for b in shell.profile.bookmarks.iter().filter(|b| f.is_empty() || b.url.to_lowercase().contains(&f) || b.title.to_lowercase().contains(&f)) {
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button("×").on_hover_text("Удалить").clicked() {
+            if ui.small_button("×").on_hover_text(t("Удалить", "Delete")).clicked() {
                 remove = Some(b.url.clone());
             }
             let title = if b.title.is_empty() { &b.url } else { &b.title };
@@ -539,7 +540,7 @@ fn bookmarks(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
         });
     }
     if shell.profile.bookmarks.is_empty() {
-        ui.label("Закладок пока нет — звёздочка в адресной строке или Ctrl+D.");
+        ui.label(t("Закладок пока нет — звёздочка в адресной строке или Ctrl+D.", "No bookmarks yet. Use the star in the address bar or Ctrl+D."));
     }
     if let Some(url) = remove {
         shell.profile.remove_bookmark(&url);
@@ -549,42 +550,43 @@ fn bookmarks(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
 
 fn passwords(ui: &mut Ui, shell: &mut Shell) {
     let Some(vault) = &shell.vault else {
-        ui.label("Хранилище закрыто.");
+        ui.label(t("Хранилище закрыто.", "Vault is locked."));
         return;
     };
     ui.label(RichText::new(if vault.has_master_password() {
-        "Хранилище защищено мастер-паролем."
+        t("Хранилище защищено мастер-паролем.", "Vault is protected by a master password.")
     } else {
-        "Без мастер-пароля пароли защищены ключом этого устройства (файлы профиля). Задать мастер-пароль — в «Настройках»."
+        t("Без мастер-пароля пароли защищены ключом этого устройства (файлы профиля). Задать мастер-пароль — в «Настройках».", "Without a master password, passwords are protected by this device's key (profile files). Set a master password in Settings.")
     }).small());
     if shell.profile.foreign_logins > 0 {
-        ui.label(RichText::new(format!(
+        ui.label(RichText::new(crate::tf!(
             "Ещё {} пароль(ей) с других устройств зашифрованы другим паролем синхронизации — задайте такой же в «Синхронизации».",
+            "{} more password(s) from other devices use a different sync passphrase. Set the same one in Sync.",
             shell.profile.foreign_logins
         )).small());
     }
-    ui.checkbox(&mut shell.profile.settings.save_passwords, "Предлагать сохранить пароль");
-    ui.checkbox(&mut shell.profile.settings.autofill, "Подставлять сохранённые пароли");
+    ui.checkbox(&mut shell.profile.settings.save_passwords, t("Предлагать сохранить пароль", "Offer to save passwords"));
+    ui.checkbox(&mut shell.profile.settings.autofill, t("Подставлять сохранённые пароли", "Autofill saved passwords"));
     password_tools(ui, shell);
     ui.separator();
-    let f = filter_box(ui, shell, "Найти сайт");
+    let f = filter_box(ui, shell, t("Найти сайт", "Search sites"));
     let mut delete = None;
     let entries: Vec<(String, Login)> = shell.profile.logins.iter().map(|(k, l)| (k.clone(), l.clone())).collect();
     for (record, login) in entries.iter().filter(|(_, l)| f.is_empty() || l.origin.to_lowercase().contains(&f) || l.username.to_lowercase().contains(&f)) {
         ui.group(|ui| {
             ui.label(RichText::new(&login.origin).strong());
             ui.horizontal_wrapped(|ui| {
-                ui.label(if login.username.is_empty() { "(без имени)" } else { &login.username });
+                ui.label(if login.username.is_empty() { t("(без имени)", "(no name)") } else { &login.username });
                 let shown = shell.show_passwords.contains(record);
                 ui.label(if shown { login.password.clone() } else { "••••••••".into() });
-                if ui.small_button(if shown { "скрыть" } else { "показать" }).clicked() {
+                if ui.small_button(if shown { t("скрыть", "hide") } else { t("показать", "show") }).clicked() {
                     if shown {
                         shell.show_passwords.remove(record);
                     } else {
                         shell.show_passwords.insert(record.clone());
                     }
                 }
-                if ui.small_button("копировать").clicked() {
+                if ui.small_button(t("копировать", "copy")).clicked() {
                     *shell.delegate.clipboard.borrow_mut() = login.password.clone();
                     crate::window::clipboard_set(&login.password);
                 }
@@ -594,19 +596,19 @@ fn passwords(ui: &mut Ui, shell: &mut Shell) {
                         ui.label(RichText::new(text).small());
                     }
                     None => {
-                        if ui.small_button("утечки?").on_hover_text("Проверить по базе Have I Been Pwned: уходят только 5 знаков SHA-1").clicked() {
+                        if ui.small_button(t("утечки?", "leaked?")).on_hover_text(t("Проверить по базе Have I Been Pwned: уходят только 5 знаков SHA-1", "Check with Have I Been Pwned: only 5 characters of the SHA-1 are sent")).clicked() {
                             check_leak(shell, record.clone(), login.password.clone());
                         }
                     }
                 }
-                if ui.small_button("удалить").clicked() {
+                if ui.small_button(t("удалить", "delete")).clicked() {
                     delete = Some(record.clone());
                 }
             });
         });
     }
     if shell.profile.logins.is_empty() {
-        ui.label("Сохранённых паролей нет. OBSOS предложит сохранить пароль, когда вы войдёте на сайт.");
+        ui.label(t("Сохранённых паролей нет. OBSOS предложит сохранить пароль, когда вы войдёте на сайт.", "No saved passwords. OBSOS will offer to save one when you sign in to a site."));
     }
     if let Some(record) = delete {
         shell.profile.delete_login(&record);
@@ -617,13 +619,13 @@ fn passwords(ui: &mut Ui, shell: &mut Shell) {
 fn check_leak(shell: &mut Shell, record: String, password: String) {
     let leaks = shell.tools.leaks.clone();
     if let Ok(mut l) = leaks.lock() {
-        l.insert(record.clone(), String::from("проверяю…"));
+        l.insert(record.clone(), String::from(t("проверяю…", "checking…")));
     }
     let _ = std::thread::Builder::new().name(String::from("obsos-leak")).spawn(move || {
         let text = match crate::tools::leak_count(&password) {
-            Ok(0) => String::from("✓ в утечках не найден"),
-            Ok(n) => format!("⚠ найден в утечках {n} раз — смените"),
-            Err(e) => format!("не проверить: {e}"),
+            Ok(0) => String::from(t("✓ в утечках не найден", "✓ not found in leaks")),
+            Ok(n) => crate::tf!("⚠ найден в утечках {n} раз — смените", "⚠ found in leaks {n} times — change it"),
+            Err(e) => crate::tf!("не проверить: {e}", "couldn't check: {e}"),
         };
         if let Ok(mut l) = leaks.lock() {
             l.insert(record, text);
@@ -633,43 +635,43 @@ fn check_leak(shell: &mut Shell, record: String, password: String) {
 
 /// Генератор паролей, импорт и экспорт паролей и закладок.
 fn password_tools(ui: &mut Ui, shell: &mut Shell) {
-    egui::CollapsingHeader::new("Сгенерировать пароль").show(ui, |ui| {
+    egui::CollapsingHeader::new(t("Сгенерировать пароль", "Generate password")).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::Slider::new(&mut shell.tools.gen_len, 8..=64).text("знаков"));
-            ui.checkbox(&mut shell.tools.gen_symbols, "знаки !#$");
+            ui.add(egui::Slider::new(&mut shell.tools.gen_len, 8..=64).text(t("знаков", "chars")));
+            ui.checkbox(&mut shell.tools.gen_symbols, t("знаки !#$", "symbols !#$"));
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Сгенерировать").clicked() {
+            if ui.button(t("Сгенерировать", "Generate")).clicked() {
                 shell.tools.generated = crate::tools::generate_password(shell.tools.gen_len, shell.tools.gen_symbols);
             }
-            if !shell.tools.generated.is_empty() && ui.button("Копировать").clicked() {
+            if !shell.tools.generated.is_empty() && ui.button(t("Копировать", "Copy")).clicked() {
                 crate::window::clipboard_set(&shell.tools.generated);
                 *shell.delegate.clipboard.borrow_mut() = shell.tools.generated.clone();
-                shell.toast("Пароль скопирован");
+                shell.toast(t("Пароль скопирован", "Password copied"));
             }
         });
         if !shell.tools.generated.is_empty() {
             ui.label(RichText::new(&shell.tools.generated).monospace().strong());
         }
     });
-    egui::CollapsingHeader::new("Импорт и экспорт").show(ui, |ui| {
-        ui.label(RichText::new("Файл: пароли — CSV из Chrome/Firefox/Edge, закладки — HTML («Экспорт закладок»).").small());
+    egui::CollapsingHeader::new(t("Импорт и экспорт", "Import and export")).show(ui, |ui| {
+        ui.label(RichText::new(t("Файл: пароли — CSV из Chrome/Firefox/Edge, закладки — HTML («Экспорт закладок»).", "File: passwords as CSV from Chrome/Firefox/Edge, bookmarks as HTML (“Export bookmarks”).")).small());
         ui.add(egui::TextEdit::singleline(&mut shell.tools.import_path).desired_width(f32::INFINITY));
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Импорт паролей (CSV)").clicked() {
+            if ui.button(t("Импорт паролей (CSV)", "Import passwords (CSV)")).clicked() {
                 let msg = match std::fs::read_to_string(shell.tools.import_path.trim()).map_err(|e| e.to_string()).and_then(|t| crate::tools::parse_passwords_csv(&t)) {
                     Ok(list) => {
                         let n = list.len();
                         for (origin, username, password) in list {
                             shell.save_login(Login { origin, username, password, updated_ms: now_ms() });
                         }
-                        format!("Импортировано паролей: {n}")
+                        crate::tf!("Импортировано паролей: {n}", "Passwords imported: {n}")
                     }
-                    Err(e) => format!("Не импортировать: {e}"),
+                    Err(e) => crate::tf!("Не импортировать: {e}", "Import failed: {e}"),
                 };
                 shell.toast(&msg);
             }
-            if ui.button("Импорт закладок (HTML)").clicked() {
+            if ui.button(t("Импорт закладок (HTML)", "Import bookmarks (HTML)")).clicked() {
                 let msg = match std::fs::read_to_string(shell.tools.import_path.trim()) {
                     Ok(t) => {
                         let list = crate::tools::parse_bookmarks_html(&t);
@@ -680,32 +682,32 @@ fn password_tools(ui: &mut Ui, shell: &mut Shell) {
                             }
                         }
                         shell.update_page_data();
-                        format!("Импортировано закладок: {n}")
+                        crate::tf!("Импортировано закладок: {n}", "Bookmarks imported: {n}")
                     }
-                    Err(e) => format!("Не открыть файл: {e}"),
+                    Err(e) => crate::tf!("Не открыть файл: {e}", "Can't open file: {e}"),
                 };
                 shell.toast(&msg);
             }
         });
         ui.horizontal_wrapped(|ui| {
             let dir = shell.delegate.downloads.dir.borrow().clone();
-            if ui.button("Экспорт закладок").clicked() {
+            if ui.button(t("Экспорт закладок", "Export bookmarks")).clicked() {
                 let items: Vec<(String, String)> = shell.profile.bookmarks.iter().map(|b| (b.url.clone(), b.title.clone())).collect();
                 let path = dir.join("obsos-bookmarks.html");
                 let _ = std::fs::create_dir_all(&dir);
                 let msg = match std::fs::write(&path, crate::tools::bookmarks_html(&items)) {
-                    Ok(()) => format!("Закладки: {}", path.display()),
-                    Err(e) => format!("Не записать: {e}"),
+                    Ok(()) => crate::tf!("Закладки: {}", "Bookmarks: {}", path.display()),
+                    Err(e) => crate::tf!("Не записать: {e}", "Can't write: {e}"),
                 };
                 shell.toast(&msg);
             }
-            if ui.button("Экспорт паролей (CSV, открытым текстом!)").clicked() {
+            if ui.button(t("Экспорт паролей (CSV, открытым текстом!)", "Export passwords (CSV, plain text!)")).clicked() {
                 let items: Vec<(String, String, String)> = shell.profile.logins.values().map(|l| (l.origin.clone(), l.username.clone(), l.password.clone())).collect();
                 let path = dir.join("obsos-passwords.csv");
                 let _ = std::fs::create_dir_all(&dir);
                 let msg = match std::fs::write(&path, crate::tools::passwords_csv(&items)) {
-                    Ok(()) => format!("Пароли: {} — удалите файл после переноса", path.display()),
-                    Err(e) => format!("Не записать: {e}"),
+                    Ok(()) => crate::tf!("Пароли: {} — удалите файл после переноса", "Passwords: {} — delete the file after moving them", path.display()),
+                    Err(e) => crate::tf!("Не записать: {e}", "Can't write: {e}"),
                 };
                 shell.toast(&msg);
             }
@@ -716,13 +718,13 @@ fn password_tools(ui: &mut Ui, shell: &mut Shell) {
 fn remote_tabs(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
     let devices = shell.profile.remote_tabs();
     if devices.is_empty() {
-        ui.label("Других устройств пока нет: вкладки появятся после синхронизации с другого компьютера или телефона.");
+        ui.label(t("Других устройств пока нет: вкладки появятся после синхронизации с другого компьютера или телефона.", "No other devices yet. Their tabs appear after syncing from another computer or phone."));
     }
     for d in devices {
         ui.label(RichText::new(format!("{} · {}", d.device, when(d.hlc.wall))).strong());
         for t in &d.tabs {
             ui.horizontal_wrapped(|ui| {
-                if ui.small_button("×").on_hover_text("Закрыть на том устройстве").clicked() {
+                if ui.small_button("×").on_hover_text(crate::i18n::t("Закрыть на том устройстве", "Close on that device")).clicked() {
                     let _ = shell.profile.replica.close_remote_tab(&d.device, &t.id, now_ms());
                 }
                 if ui.link(clip(if t.title.is_empty() { &t.url } else { &t.title }, 40)).on_hover_text(&t.url).clicked() {
@@ -738,10 +740,10 @@ fn sync_panel(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
     let active = shell.account();
     match &active {
         Some(a) => {
-            ui.label(RichText::new(format!("Включена: {} · {}", a.provider.title(), a.repo)).strong());
+            ui.label(RichText::new(crate::tf!("Включена: {} · {}", "On: {} · {}", a.provider.title(), a.repo)).strong());
         }
         None => {
-            ui.label("Синхронизация выключена. Выберите, где хранить закладки, историю, оформление и пароли:");
+            ui.label(t("Синхронизация выключена. Выберите, где хранить закладки, историю, оформление и пароли:", "Sync is off. Choose where to keep bookmarks, history, appearance and passwords:"));
         }
     }
     if !shell.sync.status.is_empty() {
@@ -749,41 +751,41 @@ fn sync_panel(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
     }
     if active.is_some() {
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(shell.syncer.busy == 0, egui::Button::new("Синхронизировать")).clicked() {
+            if ui.add_enabled(shell.syncer.busy == 0, egui::Button::new(t("Синхронизировать", "Sync now"))).clicked() {
                 actions.push(Action::SyncNow(None));
             }
-            if ui.button("Выключить").clicked() {
+            if ui.button(t("Выключить", "Turn off")).clicked() {
                 shell.sync_off();
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut shell.sync.label).hint_text("подпись точки").desired_width(170.0));
-            if ui.add_enabled(shell.syncer.busy == 0, egui::Button::new("С меткой")).on_hover_text(if active.as_ref().is_some_and(|a| a.provider.is_git()) {
-                "Синхронизировать и поставить тег obsos-дата-подпись: к нему можно откатиться"
+            ui.add(egui::TextEdit::singleline(&mut shell.sync.label).hint_text(t("подпись точки", "point label")).desired_width(170.0));
+            if ui.add_enabled(shell.syncer.busy == 0, egui::Button::new(t("С меткой", "With label"))).on_hover_text(if active.as_ref().is_some_and(|a| a.provider.is_git()) {
+                t("Синхронизировать и поставить тег obsos-дата-подпись: к нему можно откатиться", "Sync and add tag obsos-date-label you can roll back to")
             } else {
-                "Синхронизировать и сохранить копию (points/…): к ней можно откатиться"
+                t("Синхронизировать и сохранить копию (points/…): к ней можно откатиться", "Sync and save a copy (points/…) you can roll back to")
             }).clicked() {
                 actions.push(Action::SyncNow(Some(std::mem::take(&mut shell.sync.label))));
             }
         });
-        ui.checkbox(&mut shell.profile.settings.sync_auto, "Синхронизировать само");
+        ui.checkbox(&mut shell.profile.settings.sync_auto, t("Синхронизировать само", "Sync automatically"));
         ui.horizontal_wrapped(|ui| {
-            ui.label("каждые");
-            ui.add(egui::DragValue::new(&mut shell.profile.settings.sync_every_min).range(1..=1440).suffix(" мин"));
+            ui.label(t("каждые", "every"));
+            ui.add(egui::DragValue::new(&mut shell.profile.settings.sync_every_min).range(1..=1440).suffix(t(" мин", " min")));
         });
-        ui.checkbox(&mut shell.profile.settings.sync_points_auto, "Ставить точку (тег) при каждой синхронизации");
+        ui.checkbox(&mut shell.profile.settings.sync_points_auto, t("Ставить точку (тег) при каждой синхронизации", "Add a point (tag) on every sync"));
         ui.separator();
-        ui.label(RichText::new("Точки синхронизации").strong());
-        if ui.small_button("обновить список").clicked() {
+        ui.label(RichText::new(t("Точки синхронизации", "Sync points")).strong());
+        if ui.small_button(t("обновить список", "refresh list")).clicked() {
             shell.load_points();
         }
         let points = shell.sync.points.clone();
         if points.is_empty() {
-            ui.label(RichText::new("Пока нет — «С меткой» создаёт точку.").small());
+            ui.label(RichText::new(t("Пока нет — «С меткой» создаёт точку.", "None yet. “With label” creates a point.")).small());
         }
         for point in points.iter().take(50) {
             ui.horizontal_wrapped(|ui| {
-                if ui.small_button("откатить").on_hover_text("Вернуть закладки, историю, оформление и пароли к этой точке").clicked() {
+                if ui.small_button(t("откатить", "roll back")).on_hover_text(t("Вернуть закладки, историю, оформление и пароли к этой точке", "Restore bookmarks, history, appearance and passwords to this point")).clicked() {
                     shell.modal = Some(Modal::Rollback(point.name.clone()));
                 }
                 ui.label(&point.name);
@@ -794,7 +796,7 @@ fn sync_panel(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
         }
         ui.separator();
     }
-    ui.label(RichText::new("Площадка").strong());
+    ui.label(RichText::new(t("Площадка", "Storage")).strong());
     egui::ComboBox::from_id_salt("provider").selected_text(shell.sync.draft.provider.title()).width(260.0).show_ui(ui, |ui| {
         for provider in Provider::ALL {
             if ui.selectable_label(shell.sync.draft.provider == provider, provider.title()).clicked() {
@@ -810,38 +812,38 @@ fn sync_panel(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
     };
     match provider {
         Provider::GitHub | Provider::GitLab | Provider::Bitbucket => {
-            field(ui, "Репозиторий (создастся закрытым, если его нет)", &mut draft.repo, "имя/obsos-sync", false);
-            field(ui, "Ветка", &mut draft.branch, "main", false);
+            field(ui, t("Репозиторий (создастся закрытым, если его нет)", "Repository (created as private if missing)"), &mut draft.repo, t("имя/obsos-sync", "name/obsos-sync"), false);
+            field(ui, t("Ветка", "Branch"), &mut draft.branch, "main", false);
             if provider == Provider::Bitbucket {
-                field(ui, "Имя пользователя или почта (для пароля приложения)", &mut draft.user, "roman", false);
+                field(ui, t("Имя пользователя или почта (для пароля приложения)", "Username or email (for the app password)"), &mut draft.user, "roman", false);
             }
             if provider == Provider::GitLab {
-                field(ui, "Свой сервер GitLab (пусто — gitlab.com)", &mut draft.host, "https://gitlab.example.org", false);
+                field(ui, t("Свой сервер GitLab (пусто — gitlab.com)", "Own GitLab server (empty = gitlab.com)"), &mut draft.host, "https://gitlab.example.org", false);
             }
-            field(ui, if provider == Provider::Bitbucket { "Пароль приложения или токен" } else { "Токен доступа" }, &mut draft.token, "", true);
+            field(ui, if provider == Provider::Bitbucket { t("Пароль приложения или токен", "App password or token") } else { t("Токен доступа", "Access token") }, &mut draft.token, "", true);
         }
         Provider::YandexDisk => {
-            field(ui, "Папка на Диске", &mut draft.repo, "OBSOS", false);
-            field(ui, "Логин Яндекса", &mut draft.user, "roman@yandex.ru", false);
-            field(ui, "Пароль приложения (раздел «Файлы»)", &mut draft.token, "", true);
+            field(ui, t("Папка на Диске", "Folder on Disk"), &mut draft.repo, "OBSOS", false);
+            field(ui, t("Логин Яндекса", "Yandex login"), &mut draft.user, "roman@yandex.ru", false);
+            field(ui, t("Пароль приложения (раздел «Файлы»)", "App password (“Files” section)"), &mut draft.token, "", true);
         }
         Provider::WebDav => {
-            field(ui, "Адрес WebDAV", &mut draft.host, "https://cloud.example.org/remote.php/dav/files/roman", false);
-            field(ui, "Папка", &mut draft.repo, "OBSOS", false);
-            field(ui, "Имя", &mut draft.user, "", false);
-            field(ui, "Пароль приложения", &mut draft.token, "", true);
+            field(ui, t("Адрес WebDAV", "WebDAV address"), &mut draft.host, "https://cloud.example.org/remote.php/dav/files/roman", false);
+            field(ui, t("Папка", "Folder"), &mut draft.repo, "OBSOS", false);
+            field(ui, t("Имя", "Username"), &mut draft.user, "", false);
+            field(ui, t("Пароль приложения", "App password"), &mut draft.token, "", true);
         }
         Provider::GoogleDrive => {
-            field(ui, "Папка на Google Диске", &mut draft.repo, "OBSOS", false);
-            ui.label(RichText::new("Google Диск — только вход через браузер: нужен OAuth-клиент типа «Телевизоры и устройства с ограниченным вводом».").small());
+            field(ui, t("Папка на Google Диске", "Folder on Google Drive"), &mut draft.repo, "OBSOS", false);
+            ui.label(RichText::new(t("Google Диск — только вход через браузер: нужен OAuth-клиент типа «Телевизоры и устройства с ограниченным вводом».", "Google Drive needs browser sign-in: use an OAuth client of type “TVs and Limited Input devices”.")).small());
         }
         Provider::Folder => {
-            field(ui, "Папка (флешка, сетевой диск)", &mut draft.repo, "/media/usb/OBSOS", false);
+            field(ui, t("Папка (флешка, сетевой диск)", "Folder (USB drive, network drive)"), &mut draft.repo, "/media/usb/OBSOS", false);
         }
     }
     if oauth::supported(provider) {
-        egui::CollapsingHeader::new("Вход через браузер (OAuth Device Flow)").default_open(provider == Provider::GoogleDrive).show(ui, |ui| {
-            field(ui, "client_id OAuth-приложения", &mut draft.client_id, "", false);
+        egui::CollapsingHeader::new(t("Вход через браузер (OAuth Device Flow)", "Browser sign-in (OAuth Device Flow)")).default_open(provider == Provider::GoogleDrive).show(ui, |ui| {
+            field(ui, t("client_id OAuth-приложения", "OAuth app client_id"), &mut draft.client_id, "", false);
             if matches!(provider, Provider::GoogleDrive | Provider::YandexDisk) {
                 field(ui, "client_secret", &mut draft.client_secret, "", true);
             }
@@ -850,46 +852,47 @@ fn sync_panel(ui: &mut Ui, shell: &mut Shell, actions: &mut Vec<Action>) {
     let token_page = provider.token_page();
     let can_device = oauth::supported(provider) && !shell.sync.draft.client_id.is_empty();
     ui.horizontal_wrapped(|ui| {
-        if can_device && ui.button("Войти через браузер").clicked() {
+        if can_device && ui.button(t("Войти через браузер", "Sign in with browser")).clicked() {
             shell.login_start();
         }
-        if !token_page.is_empty() && ui.button("Где взять токен").clicked() {
+        if !token_page.is_empty() && ui.button(t("Где взять токен", "Get a token")).clicked() {
             actions.push(Action::NewTabUrl(token_page.to_string()));
         }
-        if ui.button("Сохранить и включить").clicked() {
+        if ui.button(t("Сохранить и включить", "Save and turn on")).clicked() {
             shell.check_account();
         }
     });
     if let Some(flow) = &shell.sync.flow {
-        ui.label(RichText::new(format!("Код: {} — введите его на {}", flow.code.user_code, flow.code.verification_uri)).strong());
+        ui.label(RichText::new(crate::tf!("Код: {} — введите его на {}", "Code: {} — enter it at {}", flow.code.user_code, flow.code.verification_uri)).strong());
     }
     ui.separator();
-    ui.label(RichText::new("Пароль синхронизации паролей").strong());
+    ui.label(RichText::new(t("Пароль синхронизации паролей", "Passphrase for syncing passwords")).strong());
     let shared = shell.vault.as_ref().is_some_and(|v| v.sync_key_shared);
     ui.label(RichText::new(if shared {
-        "Задан: пароли расшифровываются на всех устройствах с тем же паролем."
+        t("Задан: пароли расшифровываются на всех устройствах с тем же паролем.", "Set: passwords are decrypted on every device with the same passphrase.")
     } else {
-        "Не задан: пароли синхронизируются, но прочитать их может только это устройство. Задайте один и тот же пароль на всех устройствах."
+        t("Не задан: пароли синхронизируются, но прочитать их может только это устройство. Задайте один и тот же пароль на всех устройствах.", "Not set: passwords sync, but only this device can read them. Set the same passphrase on every device.")
     }).small());
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut shell.sync.sync_password).password(true).hint_text("пароль синхронизации").desired_width(200.0));
-        if ui.button("Задать").clicked() {
+        ui.add(egui::TextEdit::singleline(&mut shell.sync.sync_password).password(true).hint_text(t("пароль синхронизации", "sync passphrase")).desired_width(200.0));
+        if ui.button(t("Задать", "Set")).clicked() {
             shell.set_sync_password();
         }
     });
-    ui.label(RichText::new(format!("Это устройство: {} ({})", shell.profile.settings.device_name, shell.profile.settings.device)).small());
+    ui.label(RichText::new(crate::tf!("Это устройство: {} ({})", "This device: {} ({})", shell.profile.settings.device_name, shell.profile.settings.device)).small());
 }
 
 fn scripts(ui: &mut Ui, shell: &mut Shell) {
     let dir = shell.profile.dir.join("userscripts");
-    ui.label(RichText::new(format!(
+    ui.label(RichText::new(crate::tf!(
         "У Servo нет расширений. Вместо них OBSOS подключает к каждой странице ваши скрипты (*.js) и стили (*.css) из папки {} — изменения действуют на новых вкладках.",
+        "Servo has no extensions. Instead, OBSOS adds your scripts (*.js) and styles (*.css) from {} to every page; changes apply to new tabs.",
         dir.display()
     )).small());
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
     files.sort();
     if files.is_empty() {
-        ui.label("Папка пуста.");
+        ui.label(t("Папка пуста.", "Folder is empty."));
     }
     for path in files {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -902,7 +905,7 @@ fn scripts(ui: &mut Ui, shell: &mut Shell) {
             }
         });
     }
-    if ui.button("Создать пример").clicked() {
+    if ui.button(t("Создать пример", "Create example")).clicked() {
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join("example.css.off"), "/* Пример пользовательского стиля OBSOS: уберите .off из имени */\nbody { font-size: 105% !important; }\n");
         let _ = std::fs::write(dir.join("example.js.off"), "// Пример пользовательского скрипта OBSOS: уберите .off из имени\nconsole.log('OBSOS userscript on ' + location.host);\n");
@@ -947,22 +950,22 @@ pub(crate) fn download_status(item: &crate::downloads::Item) -> String {
                 parts.push(format!("{:.0}%", f * 100.0));
             }
             parts.push(match item.total {
-                Some(t) => format!("{} из {}", human_size(item.got), human_size(t)),
+                Some(t) => crate::tf!("{} из {}", "{} of {}", human_size(item.got), human_size(t)),
                 None => human_size(item.got),
             });
             if item.rate > 0.0 {
-                parts.push(format!("{}/с", human_size(item.rate as u64)));
+                parts.push(crate::tf!("{}/с", "{}/s", human_size(item.rate as u64)));
             }
             if let Some(eta) = item.eta() {
-                parts.push(format!("ещё {}", human_time(eta)));
+                parts.push(crate::tf!("ещё {}", "{} left", human_time(eta)));
             }
             parts.join(" · ")
         }
-        State::Asking => String::from("куда сохранить?"),
-        State::Probing | State::Page => String::from("проверка ссылки…"),
-        State::Done(_) => format!("готово · {}", human_size(item.got)),
-        State::Failed(e) => format!("ошибка: {e}"),
-        State::Cancelled => String::from("отменено"),
+        State::Asking => String::from(t("куда сохранить?", "where to save?")),
+        State::Probing | State::Page => String::from(t("проверка ссылки…", "checking link…")),
+        State::Done(_) => crate::tf!("готово · {}", "done · {}", human_size(item.got)),
+        State::Failed(e) => crate::tf!("ошибка: {e}", "error: {e}"),
+        State::Cancelled => String::from(t("отменено", "canceled")),
     }
 }
 
@@ -1037,20 +1040,20 @@ fn downloads_bar(ctx: &egui::Context, shell: &mut Shell, rect: Rect, p: &Palette
             match &item.state {
                 State::Running | State::Asking => {
                     paint_icon(ui.painter(), btn, Icon::Close, p.text);
-                    if btn_resp.on_hover_text("Отменить").clicked() {
+                    if btn_resp.on_hover_text(t("Отменить", "Cancel")).clicked() {
                         println!("browser: download cancel {}", crate::logs::text(&item.name));
                         shell.delegate.downloads.cancel(item.id);
                     }
                 }
                 State::Done(path) => {
                     paint_folder(ui.painter(), btn, p.text);
-                    if btn_resp.on_hover_text("Показать в папке").clicked() {
+                    if btn_resp.on_hover_text(t("Показать в папке", "Show in folder")).clicked() {
                         show_in_folder(path);
                     }
                 }
                 _ => {
                     paint_icon(ui.painter(), btn, Icon::Close, p.dim);
-                    if btn_resp.on_hover_text("Убрать из списка").clicked() {
+                    if btn_resp.on_hover_text(t("Убрать из списка", "Remove from list")).clicked() {
                         shell.delegate.downloads.remove(item.id);
                     }
                 }
@@ -1065,10 +1068,10 @@ fn downloads_bar(ctx: &egui::Context, shell: &mut Shell, rect: Rect, p: &Palette
             ui.add_space(6.0);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if icon_button(ui, Icon::Close, true, "Скрыть полосу загрузок", p) {
+            if icon_button(ui, Icon::Close, true, t("Скрыть полосу загрузок", "Hide downloads bar"), p) {
                 shell.dl.bar = false;
             }
-            if ui.button("Все загрузки").clicked() {
+            if ui.button(t("Все загрузки", "All downloads")).clicked() {
                 actions.push(Action::Panel(Panel::Downloads));
             }
         });
@@ -1084,24 +1087,24 @@ pub(crate) fn paint_folder(painter: &egui::Painter, rect: Rect, color: Color32) 
 }
 
 fn profiles(ui: &mut Ui, shell: &mut Shell) {
-    ui.label(RichText::new("У каждого профиля свои куки, закладки, пароли и синхронизация.").small());
+    ui.label(RichText::new(t("У каждого профиля свои куки, закладки, пароли и синхронизация.", "Each profile has its own cookies, bookmarks, passwords and sync.")).small());
     if shell.profile.private {
-        ui.label(RichText::new("Это окно инкогнито: история, куки и вход забываются при закрытии.").strong());
+        ui.label(RichText::new(t("Это окно инкогнито: история, куки и вход забываются при закрытии.", "This is an incognito window: history, cookies and sign-ins are forgotten on close.")).strong());
     }
-    if ui.button("Окно гостя (инкогнито, Ctrl+Shift+N)").clicked() {
+    if ui.button(t("Окно гостя (инкогнито, Ctrl+Shift+N)", "Guest window (incognito, Ctrl+Shift+N)")).clicked() {
         crate::window::new_window(&["--private"]);
     }
     for name in crate::profile::Profile::list() {
         ui.horizontal_wrapped(|ui| {
-            ui.label(if name == shell.profile.name { format!("● {name} (открыт)") } else { name.clone() });
-            if name != shell.profile.name && ui.small_button("открыть").clicked() {
+            ui.label(if name == shell.profile.name { crate::tf!("● {name} (открыт)", "● {name} (open)") } else { name.clone() });
+            if name != shell.profile.name && ui.small_button(t("открыть", "open")).clicked() {
                 crate::window::new_window(&["--profile", &name]);
             }
         });
     }
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut shell.new_profile).hint_text("имя нового профиля").desired_width(180.0));
-        if ui.button("Создать и открыть").clicked() && !shell.new_profile.trim().is_empty() {
+        ui.add(egui::TextEdit::singleline(&mut shell.new_profile).hint_text(t("имя нового профиля", "new profile name")).desired_width(180.0));
+        if ui.button(t("Создать и открыть", "Create and open")).clicked() && !shell.new_profile.trim().is_empty() {
             let name: String = shell.new_profile.chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').collect();
             crate::window::new_window(&["--profile", &name]);
             shell.new_profile.clear();
@@ -1114,20 +1117,20 @@ fn profiles(ui: &mut Ui, shell: &mut Shell) {
 /// Пункты контекстного меню, которые Servo отдаёт по-английски.
 fn translate(label: &str) -> &str {
     match label {
-        "Cut" => "Вырезать",
-        "Copy" => "Копировать",
-        "Paste" => "Вставить",
-        "Select All" => "Выделить всё",
-        "Back" => "Назад",
-        "Forward" => "Вперёд",
-        "Reload" => "Обновить",
-        "Copy Link" | "Copy Link Address" => "Копировать адрес ссылки (из страницы)",
-        "Open Link in New View" | "Open Link in New Tab" => "Открыть ссылку в новой вкладке (движок)",
-        "Copy Image Link" | "Copy Image Address" => "Копировать адрес картинки (движок)",
-        "Open Image in New View" | "Open Image in New Tab" => "Открыть картинку (движок)",
-        "Undo" => "Отменить",
-        "Redo" => "Повторить",
-        "Delete" => "Удалить",
+        "Cut" => t("Вырезать", "Cut"),
+        "Copy" => t("Копировать", "Copy"),
+        "Paste" => t("Вставить", "Paste"),
+        "Select All" => t("Выделить всё", "Select all"),
+        "Back" => t("Назад", "Back"),
+        "Forward" => t("Вперёд", "Forward"),
+        "Reload" => t("Обновить", "Reload"),
+        "Copy Link" | "Copy Link Address" => t("Копировать адрес ссылки (из страницы)", "Copy link address (page)"),
+        "Open Link in New View" | "Open Link in New Tab" => t("Открыть ссылку в новой вкладке (движок)", "Open link in new tab (engine)"),
+        "Copy Image Link" | "Copy Image Address" => t("Копировать адрес картинки (движок)", "Copy image address (engine)"),
+        "Open Image in New View" | "Open Image in New Tab" => t("Открыть картинку (движок)", "Open image (engine)"),
+        "Undo" => t("Отменить", "Undo"),
+        "Redo" => t("Повторить", "Redo"),
+        "Delete" => t("Удалить", "Delete"),
         other => other,
     }
 }
@@ -1167,9 +1170,9 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
         Modal::Dialog(dialog, mut value) => {
             let mut done: Option<bool> = None;
             let title = match &dialog {
-                SimpleDialog::Alert(_) => "Сообщение страницы",
-                SimpleDialog::Confirm(_) => "Подтверждение",
-                SimpleDialog::Prompt(_) => "Вопрос страницы",
+                SimpleDialog::Alert(_) => t("Сообщение страницы", "Page message"),
+                SimpleDialog::Confirm(_) => t("Подтверждение", "Confirm"),
+                SimpleDialog::Prompt(_) => t("Вопрос страницы", "Page prompt"),
             };
             window(title).show(ctx, |ui| {
                 ui.set_max_width(420.0);
@@ -1185,7 +1188,7 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
                     if ui.button("OK").clicked() {
                         done = Some(true);
                     }
-                    if !matches!(dialog, SimpleDialog::Alert(_)) && ui.button("Отмена").clicked() {
+                    if !matches!(dialog, SimpleDialog::Alert(_)) && ui.button(t("Отмена", "Cancel")).clicked() {
                         done = Some(false);
                     }
                 });
@@ -1204,19 +1207,19 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
         }
         Modal::Auth { request, host, mut user, mut pass, mut remember } => {
             let mut done: Option<bool> = None;
-            window("Вход на сайт").show(ctx, |ui| {
-                ui.label(format!("Сайт {host} просит имя и пароль."));
-                ui.add(egui::TextEdit::singleline(&mut user).hint_text("имя").desired_width(300.0));
-                let r = ui.add(egui::TextEdit::singleline(&mut pass).password(true).hint_text("пароль").desired_width(300.0));
+            window(t("Вход на сайт", "Sign in")).show(ctx, |ui| {
+                ui.label(crate::tf!("Сайт {host} просит имя и пароль.", "{host} is asking for a username and password."));
+                ui.add(egui::TextEdit::singleline(&mut user).hint_text(t("имя", "username")).desired_width(300.0));
+                let r = ui.add(egui::TextEdit::singleline(&mut pass).password(true).hint_text(t("пароль", "password")).desired_width(300.0));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     done = Some(true);
                 }
-                ui.checkbox(&mut remember, "Запомнить");
+                ui.checkbox(&mut remember, t("Запомнить", "Remember"));
                 ui.horizontal(|ui| {
-                    if ui.button("Войти").clicked() {
+                    if ui.button(t("Войти", "Sign in")).clicked() {
                         done = Some(true);
                     }
-                    if ui.button("Отмена").clicked() {
+                    if ui.button(t("Отмена", "Cancel")).clicked() {
                         done = Some(false);
                     }
                 });
@@ -1285,26 +1288,26 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
                     // в новую вкладку, копировать, сохранить как.
                     let entry = |ui: &mut Ui, text: &str| ui.add(egui::Button::new(text).frame(false)).clicked();
                     if let Some(url) = &link {
-                        if entry(ui, "Открыть ссылку в новой вкладке") {
+                        if entry(ui, t("Открыть ссылку в новой вкладке", "Open link in new tab")) {
                             extra = Some(Action::OpenBackground(url.clone()));
                         }
-                        if entry(ui, "Копировать адрес ссылки") {
+                        if entry(ui, t("Копировать адрес ссылки", "Copy link address")) {
                             crate::window::clipboard_set(url);
-                            extra = Some(Action::Toast("Адрес ссылки скопирован"));
+                            extra = Some(Action::Toast(t("Адрес ссылки скопирован", "Link address copied")));
                         }
-                        if entry(ui, "Сохранить ссылку как…") {
+                        if entry(ui, t("Сохранить ссылку как…", "Save link as…")) {
                             save = Some(url.clone());
                         }
                     }
                     if let Some(url) = &image {
-                        if entry(ui, "Открыть картинку в новой вкладке") {
+                        if entry(ui, t("Открыть картинку в новой вкладке", "Open image in new tab")) {
                             extra = Some(Action::OpenBackground(url.clone()));
                         }
-                        if entry(ui, "Копировать адрес картинки") {
+                        if entry(ui, t("Копировать адрес картинки", "Copy image address")) {
                             crate::window::clipboard_set(url);
-                            extra = Some(Action::Toast("Адрес картинки скопирован"));
+                            extra = Some(Action::Toast(t("Адрес картинки скопирован", "Image address copied")));
                         }
-                        if entry(ui, "Сохранить картинку как…") {
+                        if entry(ui, t("Сохранить картинку как…", "Save image as…")) {
                             save = Some(url.clone());
                         }
                     }
@@ -1324,7 +1327,7 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
                         }
                     }
                     ui.separator();
-                    if ui.add(egui::Button::new("Просмотреть код").frame(false)).clicked() {
+                    if ui.add(egui::Button::new(t("Просмотреть код", "Inspect")).frame(false)).clicked() {
                         extra = Some(Action::InspectAt(at.x, at.y));
                     }
                 });
@@ -1346,13 +1349,13 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
         }
         Modal::Color(mut picker, mut rgb) => {
             let mut done: Option<bool> = None;
-            window("Цвет").show(ctx, |ui| {
+            window(t("Цвет", "Color")).show(ctx, |ui| {
                 ui.color_edit_button_srgb(&mut rgb);
                 ui.horizontal(|ui| {
-                    if ui.button("Выбрать").clicked() {
+                    if ui.button(t("Выбрать", "Select")).clicked() {
                         done = Some(true);
                     }
-                    if ui.button("Отмена").clicked() {
+                    if ui.button(t("Отмена", "Cancel")).clicked() {
                         done = Some(false);
                     }
                 });
@@ -1368,8 +1371,8 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
         }
         Modal::File(mut picker, mut path) => {
             let mut done: Option<bool> = None;
-            window("Выбор файла").show(ctx, |ui| {
-                ui.label("Путь к файлу:");
+            window(t("Выбор файла", "Choose file")).show(ctx, |ui| {
+                ui.label(t("Путь к файлу:", "File path:"));
                 let r = ui.add(egui::TextEdit::singleline(&mut path).desired_width(380.0));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     done = Some(true);
@@ -1388,10 +1391,10 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
                     }
                 });
                 ui.horizontal(|ui| {
-                    if ui.button("Открыть").clicked() {
+                    if ui.button(t("Открыть", "Open")).clicked() {
                         done = Some(true);
                     }
-                    if ui.button("Отмена").clicked() {
+                    if ui.button(t("Отмена", "Cancel")).clicked() {
                         done = Some(false);
                     }
                 });
@@ -1407,8 +1410,8 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
         }
         Modal::Master { mut text, error } => {
             let mut unlock = false;
-            window("OBSOS — хранилище паролей").show(ctx, |ui| {
-                ui.label("Введите мастер-пароль, чтобы открыть пароли и синхронизацию.");
+            window(t("OBSOS — хранилище паролей", "OBSOS — password vault")).show(ctx, |ui| {
+                ui.label(t("Введите мастер-пароль, чтобы открыть пароли и синхронизацию.", "Enter the master password to unlock passwords and sync."));
                 let r = ui.add(egui::TextEdit::singleline(&mut text).password(true).desired_width(300.0));
                 r.request_focus();
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -1418,7 +1421,7 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
                     ui.colored_label(Color32::from_rgb(0xe0, 0x60, 0x60), &error);
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Открыть").clicked() {
+                    if ui.button(t("Открыть", "Open")).clicked() {
                         unlock = true;
                     }
                 });
@@ -1432,20 +1435,21 @@ fn modal(ctx: &egui::Context, shell: &mut Shell, page: Rect, p: &Palette, action
         Modal::Rollback(point) => {
             let mut done: Option<bool> = None;
             let history = point == "\u{0}history";
-            window(if history { "Очистить историю" } else { "Откат к точке синхронизации" }).show(ctx, |ui| {
+            window(if history { t("Очистить историю", "Clear history") } else { t("Откат к точке синхронизации", "Roll back to sync point") }).show(ctx, |ui| {
                 ui.set_max_width(400.0);
                 if history {
-                    ui.label("Удалить всю историю на всех синхронизированных устройствах?");
+                    ui.label(t("Удалить всю историю на всех синхронизированных устройствах?", "Delete all history on all synced devices?"));
                 } else {
-                    ui.label(format!(
-                        "Вернуть закладки, историю, оформление и пароли к состоянию точки {point}? Изменения после неё уйдут на все устройства как новые — сама история площадки не переписывается, к нынешнему состоянию можно вернуться откатом к более поздней точке."
+                    ui.label(crate::tf!(
+                        "Вернуть закладки, историю, оформление и пароли к состоянию точки {point}? Изменения после неё уйдут на все устройства как новые — сама история площадки не переписывается, к нынешнему состоянию можно вернуться откатом к более поздней точке.",
+                        "Restore bookmarks, history, appearance and passwords to point {point}? Later changes will reach all devices as new ones. The storage history isn't rewritten: roll back to a later point to return to the current state."
                     ));
                 }
                 ui.horizontal(|ui| {
-                    if ui.button(if history { "Очистить" } else { "Откатить" }).clicked() {
+                    if ui.button(if history { t("Очистить", "Clear") } else { t("Откатить", "Roll back") }).clicked() {
                         done = Some(true);
                     }
-                    if ui.button("Отмена").clicked() {
+                    if ui.button(t("Отмена", "Cancel")).clicked() {
                         done = Some(false);
                     }
                 });

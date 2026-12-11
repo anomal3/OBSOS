@@ -192,7 +192,9 @@ fn quote(text: &str) -> String {
 fn call(shell: &Shell, expression: String, done: impl FnOnce(Value) + 'static) {
     let Some(w) = shell.active_view() else { return };
     let delegate = shell.delegate.clone();
-    let script = format!("{AGENT}\nJSON.stringify(window.__obsosDT.{expression})");
+    // Язык подписей агента — на каждый вызов: агент ставится один раз, а язык
+    // меняется на ходу.
+    let script = format!("window.__obsosDTLang='{}';\n{AGENT}\nJSON.stringify(window.__obsosDT.{expression})", crate::i18n::code());
     w.evaluate_javascript(script, move |result| {
         let value = match result {
             Ok(servo::JSValue::String(text)) => json::parse(&text).unwrap_or(Value::Null),
@@ -251,7 +253,7 @@ pub fn show_value(v: &servo::JSValue) -> String {
                 }
                 out.push('}');
             }
-            J::Element(_) => out.push_str("<элемент DOM> (смотрите вкладку «Элементы»)"),
+            J::Element(_) => out.push_str(crate::i18n::t("<элемент DOM> (смотрите вкладку «Элементы»)", "<DOM element> (see the Elements tab)")),
             other => out.push_str(&format!("{other:?}")),
         }
     }
@@ -386,19 +388,19 @@ pub fn ui(ui: &mut Ui, shell: &mut Shell) {
         for d in [vec2(8.5, 0.0), vec2(-8.5, 0.0), vec2(0.0, 8.5), vec2(0.0, -8.5)] {
             ui.painter().line_segment([rect.center() + d * 0.35, rect.center() + d], ink);
         }
-        if pick.on_hover_text("Выбрать элемент на странице (Ctrl+Shift+C)").clicked() {
+        if pick.on_hover_text(crate::i18n::t("Выбрать элемент на странице (Ctrl+Shift+C)", "Select an element in the page to inspect it (Ctrl+Shift+C)")).clicked() {
             shell.dev.pick = true;
             ui.ctx().request_repaint();
         }
         let controls = 56.0;
         ui.allocate_ui_with_layout(vec2((ui.available_width() - controls).max(80.0), 22.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
             for (tab, name) in [
-                (DevTab::Elements, "Элементы"),
-                (DevTab::Console, "Консоль"),
-                (DevTab::Network, "Сеть"),
-                (DevTab::Sources, "Исходники"),
-                (DevTab::Storage, "Хранилище"),
-                (DevTab::Performance, "Скорость"),
+                (DevTab::Elements, crate::i18n::t("Элементы", "Elements")),
+                (DevTab::Console, crate::i18n::t("Консоль", "Console")),
+                (DevTab::Network, crate::i18n::t("Сеть", "Network")),
+                (DevTab::Sources, crate::i18n::t("Исходники", "Sources")),
+                (DevTab::Storage, crate::i18n::t("Хранилище", "Storage")),
+                (DevTab::Performance, crate::i18n::t("Скорость", "Performance")),
             ] {
                 if ui.selectable_label(shell.dev.tab == tab, name).clicked() {
                     shell.dev.tab = tab;
@@ -419,11 +421,11 @@ pub fn ui(ui: &mut Ui, shell: &mut Shell) {
                 crate::chrome::paint_icon(ui.painter(), rect, icon, ui.visuals().text_color());
                 response.on_hover_text(tip).clicked()
             };
-            if button(ui, Icon::Close, "Закрыть (F12)") {
+            if button(ui, Icon::Close, crate::i18n::t("Закрыть (F12)", "Close (F12)")) {
                 shell.panel = None;
                 call(shell, String::from("highlight(0)"), |_| {});
             }
-            let (icon, tip) = if shell.dev.bottom { (Icon::Layout(TabsAt::Right), "Закрепить справа") } else { (Icon::Layout(TabsAt::Bottom), "Закрепить снизу") };
+            let (icon, tip) = if shell.dev.bottom { (Icon::Layout(TabsAt::Right), crate::i18n::t("Закрепить справа", "Dock to right")) } else { (Icon::Layout(TabsAt::Bottom), crate::i18n::t("Закрепить снизу", "Dock to bottom")) };
             if button(ui, icon, tip) {
                 shell.dev.bottom = !shell.dev.bottom;
             }
@@ -581,7 +583,7 @@ fn elements(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             egui::ScrollArea::both().id_salt("obsos-dom").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 if rows.is_empty() {
-                    ui.label("Читаю документ…");
+                    ui.label(crate::i18n::t("Читаю документ…", "Reading document…"));
                 }
                 for row in &rows {
                     let indent = row.depth as f32 * 13.0 + 16.0;
@@ -649,31 +651,31 @@ fn element_side(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
     let Some(id) = shell.dev.selected else { return };
     let details = shell.dev.details.borrow().clone();
     let Some(d) = details.filter(|d| *d != Value::Null) else {
-        ui.label("Читаю элемент…");
+        ui.label(crate::i18n::t("Читаю элемент…", "Reading element…"));
         return;
     };
     ui.horizontal_wrapped(|ui| {
         ui.label(mono(d.str_field("selector").unwrap_or("")).color(c.tag).strong());
     });
     ui.horizontal(|ui| {
-        for (i, name) in ["Стили", "Вычисленные", "Блок", "Атрибуты"].iter().enumerate() {
+        for (i, name) in [crate::i18n::t("Стили", "Styles"), crate::i18n::t("Вычисленные", "Computed"), crate::i18n::t("Блок", "Box model"), crate::i18n::t("Атрибуты", "Attributes")].iter().enumerate() {
             if ui.selectable_label(shell.dev.side == i as u8, *name).clicked() {
                 shell.dev.side = i as u8;
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("удалить").on_hover_text("Удалить элемент из документа").clicked() {
+            if ui.small_button(crate::i18n::t("удалить", "delete")).on_hover_text(crate::i18n::t("Удалить элемент из документа", "Delete the element from the document")).clicked() {
                 call(shell, format!("remove({id})"), |_| {});
                 shell.dev.selected = None;
                 shell.dev.next_refresh = Instant::now() + Duration::from_millis(100);
             }
-            if ui.small_button("копировать HTML").clicked() {
+            if ui.small_button(crate::i18n::t("копировать HTML", "copy HTML")).clicked() {
                 call(shell, format!("outer({id})"), |v| {
                     if let Value::Str(html) = v {
                         crate::window::clipboard_set(&html);
                     }
                 });
-                shell.toast("HTML элемента скопирован");
+                shell.toast(crate::i18n::t("HTML элемента скопирован", "Element HTML copied"));
             }
         });
     });
@@ -683,7 +685,7 @@ fn element_side(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             if shell.dev.edit.as_ref().is_none_or(|(i, k, _)| *i != id || k != "style") {
                 shell.dev.inline_edit = d.str_field("inline").unwrap_or("").to_string();
             }
-            let edit = ui.add(egui::TextEdit::multiline(&mut shell.dev.inline_edit).font(egui::TextStyle::Monospace).desired_rows(1).desired_width(f32::INFINITY).hint_text("свойство: значение;  (применяется при уходе из поля)"));
+            let edit = ui.add(egui::TextEdit::multiline(&mut shell.dev.inline_edit).font(egui::TextStyle::Monospace).desired_rows(1).desired_width(f32::INFINITY).hint_text(crate::i18n::t("свойство: значение;  (применяется при уходе из поля)", "property: value;  (applied when the field loses focus)")));
             if edit.has_focus() {
                 shell.dev.edit = Some((id, String::from("style"), String::new()));
             }
@@ -695,7 +697,7 @@ fn element_side(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             ui.label(mono("}").color(c.dim));
             let rules = array(&d, "rules");
             if rules.is_empty() {
-                ui.label(RichText::new("Правил из таблиц стилей нет").small());
+                ui.label(RichText::new(crate::i18n::t("Правил из таблиц стилей нет", "No rules from style sheets")).small());
             }
             for rule in rules {
                 ui.add_space(4.0);
@@ -722,7 +724,7 @@ fn element_side(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             }
         }
         1 => {
-            ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text("фильтр свойств").desired_width(200.0));
+            ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text(crate::i18n::t("фильтр свойств", "Filter properties")).desired_width(200.0));
             let f = shell.dev.filter.to_lowercase();
             egui::Grid::new("obsos-computed").striped(true).num_columns(2).show(ui, |ui| {
                 for entry in array(&d, "computed") {
@@ -780,9 +782,9 @@ fn attributes(ui: &mut Ui, shell: &mut Shell, id: u64, c: &Colors) {
     }
     ui.separator();
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.0).hint_text("атрибут").desired_width(120.0));
-        ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.1).hint_text("значение").desired_width(180.0));
-        if ui.button("Добавить").clicked() && !shell.dev.storage_new.0.trim().is_empty() {
+        ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.0).hint_text(crate::i18n::t("атрибут", "attribute")).desired_width(120.0));
+        ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.1).hint_text(crate::i18n::t("значение", "value")).desired_width(180.0));
+        if ui.button(crate::i18n::t("Добавить", "Add")).clicked() && !shell.dev.storage_new.0.trim().is_empty() {
             apply = Some((shell.dev.storage_new.0.trim().to_string(), Some(shell.dev.storage_new.1.clone())));
             shell.dev.storage_new = Default::default();
         }
@@ -826,7 +828,7 @@ fn box_model(ui: &mut Ui, d: &Value, c: &Colors) {
     painter.rect_filled(r, 3.0, Color32::from_rgb(0x4f, 0x80, 0xb0).gamma_multiply(0.45));
     painter.text(r.center(), Align2::CENTER_CENTER, format!("{} × {}", fmt(w - border[1] - border[3] - padding[1] - padding[3]), fmt(h - border[0] - border[2] - padding[0] - padding[2])), FontId::monospace(11.5), ui.visuals().text_color());
     if rect.len() == 4 {
-        ui.label(mono(format!("Положение в окне: x {} · y {} · размер {} × {}", rect[0], rect[1], rect[2], rect[3])));
+        ui.label(mono(crate::tf!("Положение в окне: x {} · y {} · размер {} × {}", "Position in viewport: x {} · y {} · size {} × {}", rect[0], rect[1], rect[2], rect[3])));
     }
 }
 
@@ -835,11 +837,11 @@ fn box_model(ui: &mut Ui, d: &Value, c: &Colors) {
 fn console(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
     let active = shell.active_view().map(|w| w.id());
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("Очистить").clicked() {
+        if ui.small_button(crate::i18n::t("Очистить", "Clear")).clicked() {
             shell.delegate.devlog.borrow_mut().console.clear();
         }
-        ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text("фильтр").desired_width(150.0));
-        for (level, name) in [(0u8, "Все"), (1, "Ошибки"), (2, "Предупреждения"), (3, "Сообщения")] {
+        ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text(crate::i18n::t("фильтр", "Filter")).desired_width(150.0));
+        for (level, name) in [(0u8, crate::i18n::t("Все", "All levels")), (1, crate::i18n::t("Ошибки", "Errors")), (2, crate::i18n::t("Предупреждения", "Warnings")), (3, crate::i18n::t("Сообщения", "Info"))] {
             if ui.selectable_label(shell.dev.level == level, name).clicked() {
                 shell.dev.level = level;
             }
@@ -883,7 +885,7 @@ fn console(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
                         ui.label(RichText::new(format!("{}×", e.repeat)).size(10.5).color(c.dim));
                     }
                     let response = ui.add(egui::Label::new(mono(&e.text).color(color)).wrap().sense(Sense::click()));
-                    if response.on_hover_text(format!("{:.1} с — щелчок копирует", e.at.saturating_duration_since(shell.dev.started).as_secs_f32())).clicked() {
+                    if response.on_hover_text(crate::tf!("{:.1} с — щелчок копирует", "{:.1} s — click to copy", e.at.saturating_duration_since(shell.dev.started).as_secs_f32())).clicked() {
                         crate::window::clipboard_set(&e.text);
                     }
                 });
@@ -891,7 +893,7 @@ fn console(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             });
         }
         if shown == 0 {
-            ui.label(RichText::new("Сообщений нет").color(c.dim));
+            ui.label(RichText::new(crate::i18n::t("Сообщений нет", "No messages")).color(c.dim));
         }
     });
     let id = egui::Id::new("obsos-console-input");
@@ -912,7 +914,7 @@ fn console(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
     let run = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     ui.horizontal_top(|ui| {
         ui.label(mono("›").color(c.tag).size(15.0));
-        let edit = ui.add(egui::TextEdit::multiline(&mut shell.dev.input).id(id).desired_rows(1).hint_text("JavaScript — Enter выполнить, Shift+Enter — строка").font(egui::TextStyle::Monospace).desired_width(ui.available_width()));
+        let edit = ui.add(egui::TextEdit::multiline(&mut shell.dev.input).id(id).desired_rows(1).hint_text(crate::i18n::t("JavaScript — Enter выполнить, Shift+Enter — строка", "JavaScript — Enter to run, Shift+Enter for a new line")).font(egui::TextStyle::Monospace).desired_width(ui.available_width()));
         if std::mem::take(&mut shell.dev.focus_input) {
             edit.request_focus();
         }
@@ -938,7 +940,7 @@ pub fn evaluate(shell: &mut Shell, code: String) {
         w.evaluate_javascript(code, move |result| {
             let (level, text) = match result {
                 Ok(v) => ("result", show_value(&v)),
-                Err(e) => ("Error", format!("Ошибка: {e:?}")),
+                Err(e) => ("Error", crate::tf!("Ошибка: {e:?}", "Error: {e:?}")),
             };
             let short: String = text.chars().take(600).collect();
             if !crate::logs::private() {
@@ -952,7 +954,10 @@ pub fn evaluate(shell: &mut Shell, code: String) {
 
 // ── Сеть ────────────────────────────────────────────────────────────────────
 
-const NET_KINDS: [&str; 6] = ["Все", "Документ", "JS", "CSS", "Картинки", "Fetch/XHR"];
+fn net_kinds() -> [&'static str; 6] {
+    use crate::i18n::t;
+    [t("Все", "All"), t("Документ", "Doc"), "JS", "CSS", t("Картинки", "Img"), "Fetch/XHR"]
+}
 
 fn net_kind(e: &NetEntry) -> u8 {
     if e.main {
@@ -987,13 +992,13 @@ fn network(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
     }
     ui.ctx().request_repaint_after(Duration::from_millis(1000));
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("Очистить").clicked() {
+        if ui.small_button(crate::i18n::t("Очистить", "Clear")).clicked() {
             shell.delegate.devlog.borrow_mut().network.clear();
             shell.dev.net_selected = None;
         }
-        ui.checkbox(&mut shell.dev.preserve, "сохранять");
-        ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text("фильтр адресов").desired_width(150.0));
-        for (i, name) in NET_KINDS.iter().enumerate() {
+        ui.checkbox(&mut shell.dev.preserve, crate::i18n::t("сохранять", "Preserve log"));
+        ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text(crate::i18n::t("фильтр адресов", "Filter URLs")).desired_width(150.0));
+        for (i, name) in net_kinds().iter().enumerate() {
             if ui.selectable_label(shell.dev.net_kind == i as u8, *name).clicked() {
                 shell.dev.net_kind = i as u8;
             }
@@ -1055,22 +1060,22 @@ fn network(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
         }
         response
     };
-    header(ui, ["Имя", "Метод", "Тип", "Время", "Размер"], c.dim, Color32::TRANSPARENT, Sense::hover());
+    header(ui, [crate::i18n::t("Имя", "Name"), crate::i18n::t("Метод", "Method"), crate::i18n::t("Тип", "Type"), crate::i18n::t("Время", "Time"), crate::i18n::t("Размер", "Size")], c.dim, Color32::TRANSPARENT, Sense::hover());
     egui::ScrollArea::vertical().id_salt("obsos-net").max_height(list_h).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for e in &rows {
             let kind = match net_kind(e) {
-                1 => "документ",
+                1 => crate::i18n::t("документ", "document"),
                 2 => "script",
                 3 => "stylesheet",
-                4 => "картинка",
+                4 => crate::i18n::t("картинка", "image"),
                 5 => "fetch",
-                _ => "прочее",
+                _ => crate::i18n::t("прочее", "other"),
             };
             let (time, size) = timing.get(&e.url).copied().unwrap_or((0, 0));
             let is = selected.as_ref().is_some_and(|(u, at)| *u == e.url && *at == e.at);
             let name = if e.blocked { format!("⊘ {}", short_name(&e.url)) } else { short_name(&e.url) };
-            let time_text = if e.blocked { String::from("блок") } else if time > 0 { format!("{time} мс") } else { String::from("—") };
+            let time_text = if e.blocked { String::from(crate::i18n::t("блок", "blocked")) } else if time > 0 { crate::tf!("{time} мс", "{time} ms") } else { String::from("—") };
             let color = if e.blocked { c.error } else { ui.visuals().text_color() };
             let response = header(ui, [&name, &e.method, kind, &time_text, &size_text(size)], color, if is { c.select } else { Color32::TRANSPARENT }, Sense::click());
             if response.on_hover_text(&e.url).clicked() {
@@ -1081,12 +1086,12 @@ fn network(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
         }
     });
     let last = rows.last().zip(start).map(|(e, s)| e.at.saturating_duration_since(s).as_secs_f32()).unwrap_or(0.0);
-    ui.label(RichText::new(format!("Запросов: {} · заблокировано: {blocked} · {} · за {last:.1} с", rows.len(), size_text(bytes))).size(11.0).color(c.dim));
+    ui.label(RichText::new(crate::tf!("Запросов: {} · заблокировано: {blocked} · {} · за {last:.1} с", "{} requests · {blocked} blocked · {} transferred · {last:.1} s", rows.len(), size_text(bytes))).size(11.0).color(c.dim));
     let Some((url, at)) = shell.dev.net_selected.clone() else { return };
     let Some(entry) = rows.iter().find(|e| e.url == url && e.at == at).cloned() else { return };
     ui.separator();
     ui.horizontal(|ui| {
-        for (i, name) in ["Заголовки", "Ответ"].iter().enumerate() {
+        for (i, name) in [crate::i18n::t("Заголовки", "Headers"), crate::i18n::t("Ответ", "Response")].iter().enumerate() {
             if ui.selectable_label(shell.dev.net_tab == i as u8, *name).clicked() {
                 shell.dev.net_tab = i as u8;
             }
@@ -1100,10 +1105,10 @@ fn network(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             for (label, powershell) in [("cURL (bash)", false), ("cURL (PowerShell)", true)] {
                 if ui.small_button(label).clicked() {
                     crate::window::clipboard_set(&curl_command(&entry, powershell));
-                    shell.toast("Команда cURL скопирована");
+                    shell.toast(crate::i18n::t("Команда cURL скопирована", "cURL command copied"));
                 }
             }
-            if ui.small_button("копировать адрес").clicked() {
+            if ui.small_button(crate::i18n::t("копировать адрес", "copy URL")).clicked() {
                 crate::window::clipboard_set(&entry.url);
             }
         });
@@ -1112,7 +1117,7 @@ fn network(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
         if shell.dev.net_tab == 0 {
             ui.add(egui::Label::new(mono(format!("{} {}", entry.method, entry.url))).wrap().selectable(true));
             ui.add_space(4.0);
-            ui.label(RichText::new("Заголовки запроса (как их отдаёт Servo)").strong());
+            ui.label(RichText::new(crate::i18n::t("Заголовки запроса (как их отдаёт Servo)", "Request headers (as sent by Servo)")).strong());
             for (k, v) in &entry.headers {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(mono(format!("{k}:")).color(c.attr));
@@ -1123,19 +1128,19 @@ fn network(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             let got = shell.dev.response.lock().ok().and_then(|r| r.clone());
             match got {
                 Some((head, body)) => {
-                    ui.label(RichText::new("Повторный запрос OBSOS (ответ странице Servo не показывает)").size(11.0).color(c.dim));
+                    ui.label(RichText::new(crate::i18n::t("Повторный запрос OBSOS (ответ странице Servo не показывает)", "Repeated request by OBSOS (Servo does not expose the response to the page)")).size(11.0).color(c.dim));
                     ui.add(egui::Label::new(mono(head).color(c.attr)).wrap());
                     ui.separator();
                     let mut text = body.as_str();
                     ui.add(egui::TextEdit::multiline(&mut text).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
                 }
                 None if entry.method == "GET" && entry.url.starts_with("http") => {
-                    if ui.button("Запросить ещё раз и показать ответ").clicked() {
+                    if ui.button(crate::i18n::t("Запросить ещё раз и показать ответ", "Request again and show the response")).clicked() {
                         fetch(shell, &entry.url, shell.dev.response.clone());
                     }
                 }
                 None => {
-                    ui.label("Ответ можно перезапросить только для GET по http(s).");
+                    ui.label(crate::i18n::t("Ответ можно перезапросить только для GET по http(s).", "The response can only be re-requested for GET over http(s)."));
                 }
             }
         }
@@ -1190,7 +1195,7 @@ fn fetch(shell: &Shell, url: &str, into: Fetched) {
     let cookie = shell.cookie_for(&parsed);
     let url = url.to_string();
     if let Ok(mut slot) = into.lock() {
-        *slot = Some((String::new(), String::from("Загружаю…")));
+        *slot = Some((String::new(), String::from(crate::i18n::t("Загружаю…", "Loading…"))));
     }
     let _ = std::thread::Builder::new().name(String::from("obsos-devfetch")).spawn(move || {
         use browser_sync::remote::{Http, Request};
@@ -1200,17 +1205,17 @@ fn fetch(shell: &Shell, url: &str, into: Fetched) {
         }
         let result = match crate::net::Client.send(&request) {
             Ok(r) => {
-                let mut head = format!("Статус {}", r.status);
+                let mut head = crate::tf!("Статус {}", "Status {}", r.status);
                 for (k, v) in &r.headers {
                     head.push_str(&format!("\n{k}: {v}"));
                 }
                 let text = match std::str::from_utf8(&r.body) {
                     Ok(t) => t.chars().take(200_000).collect(),
-                    Err(_) => format!("(двоичные данные, {} байт)", r.body.len()),
+                    Err(_) => crate::tf!("(двоичные данные, {} байт)", "(binary data, {} bytes)", r.body.len()),
                 };
                 (head, text)
             }
-            Err(e) => (String::new(), format!("Не запросить: {e}")),
+            Err(e) => (String::new(), crate::tf!("Не запросить: {e}", "Request failed: {e}")),
         };
         if let Ok(mut slot) = into.lock() {
             *slot = Some(result);
@@ -1227,7 +1232,7 @@ fn sources(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
     }
     let list = shell.dev.sources.borrow().clone().unwrap_or(Value::Null);
     let Value::Arr(items) = list else {
-        ui.label("Читаю список…");
+        ui.label(crate::i18n::t("Читаю список…", "Reading list…"));
         return;
     };
     let list_h = if shell.dev.source.is_some() { (ui.available_height() * 0.3).max(100.0) } else { ui.available_height() };
@@ -1238,7 +1243,7 @@ fn sources(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             let index = field_num(item, "i");
             let label = match kind.as_str() {
                 "doc" => format!("HTML  {url}"),
-                _ if url.is_empty() => format!("{}   встроенный №{} ({} байт)", kind.to_uppercase(), index + 1, field_num(item, "size")),
+                _ if url.is_empty() => crate::tf!("{}   встроенный №{} ({} байт)", "{}   inline #{} ({} bytes)", kind.to_uppercase(), index + 1, field_num(item, "size")),
                 _ => format!("{}   {url}", kind.to_uppercase()),
             };
             let selected = shell.dev.source.as_ref().is_some_and(|(k, i, _)| *k == kind && *i == index);
@@ -1263,13 +1268,13 @@ fn sources(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
         return;
     }
     ui.separator();
-    let text = shell.dev.source_text.lock().ok().and_then(|s| s.clone()).map(|(_, t)| t).unwrap_or_else(|| String::from("Загружаю…"));
+    let text = shell.dev.source_text.lock().ok().and_then(|s| s.clone()).map(|(_, t)| t).unwrap_or_else(|| String::from(crate::i18n::t("Загружаю…", "Loading…")));
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text("найти в тексте").desired_width(200.0));
-        if ui.small_button("копировать всё").clicked() {
+        ui.add(egui::TextEdit::singleline(&mut shell.dev.filter).hint_text(crate::i18n::t("найти в тексте", "Find in text")).desired_width(200.0));
+        if ui.small_button(crate::i18n::t("копировать всё", "copy all")).clicked() {
             crate::window::clipboard_set(&text);
         }
-        ui.label(RichText::new(format!("{} символов", text.len())).size(11.0).color(c.dim));
+        ui.label(RichText::new(crate::tf!("{} символов", "{} characters", text.len())).size(11.0).color(c.dim));
     });
     // Минифицированный код — одна строка на мегабайт: режем на части.
     let mut lines: Vec<&str> = Vec::new();
@@ -1314,7 +1319,7 @@ fn storage(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
                 shell.dev.area = i as u8;
             }
         }
-        if ui.small_button("обновить").clicked() {
+        if ui.small_button(crate::i18n::t("обновить", "refresh")).clicked() {
             reload = true;
         }
     });
@@ -1323,18 +1328,18 @@ fn storage(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
         let url = shell.tabs.get(shell.active).and_then(|t| t.real_url.clone());
         let cookies = url.as_ref().filter(|u| u.scheme().starts_with("http")).map(|u| shell.servo.site_data_manager().cookies_for_url(u.clone(), servo::CookieSource::HTTP)).unwrap_or_default();
         if cookies.is_empty() {
-            ui.label(RichText::new("Кук для этой страницы нет").color(c.dim));
+            ui.label(RichText::new(crate::i18n::t("Кук для этой страницы нет", "No cookies for this page")).color(c.dim));
         }
         egui::ScrollArea::both().id_salt("obsos-cookies").auto_shrink([false, false]).show(ui, |ui| {
             egui::Grid::new("obsos-cookie-grid").striped(true).num_columns(4).show(ui, |ui| {
-                for name in ["Имя", "Значение", "Домен и путь", "Защита"] {
+                for name in [crate::i18n::t("Имя", "Name"), crate::i18n::t("Значение", "Value"), crate::i18n::t("Домен и путь", "Domain and path"), crate::i18n::t("Защита", "Flags")] {
                     ui.label(RichText::new(name).strong());
                 }
                 ui.end_row();
                 for cookie in &cookies {
                     ui.label(mono(cookie.name()).color(c.attr));
                     let short: String = cookie.value().chars().take(48).collect();
-                    if ui.add(egui::Label::new(mono(short)).sense(Sense::click())).on_hover_text("щелчок — скопировать значение").clicked() {
+                    if ui.add(egui::Label::new(mono(short)).sense(Sense::click())).on_hover_text(crate::i18n::t("щелчок — скопировать значение", "click to copy the value")).clicked() {
                         crate::window::clipboard_set(cookie.value());
                     }
                     ui.label(mono(format!("{}{}", cookie.domain().unwrap_or(""), cookie.path().unwrap_or(""))));
@@ -1356,20 +1361,20 @@ fn storage(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
         let entries: Vec<(String, String)> = array(&data, area).iter().map(|e| (pair(e).0.to_string(), pair(e).1.to_string())).collect();
         let mut remove = None;
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.0).hint_text("ключ").desired_width(140.0));
-            ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.1).hint_text("значение").desired_width(200.0));
-            if ui.button("Записать").clicked() && !shell.dev.storage_new.0.is_empty() {
+            ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.0).hint_text(crate::i18n::t("ключ", "key")).desired_width(140.0));
+            ui.add(egui::TextEdit::singleline(&mut shell.dev.storage_new.1).hint_text(crate::i18n::t("значение", "value")).desired_width(200.0));
+            if ui.button(crate::i18n::t("Записать", "Save")).clicked() && !shell.dev.storage_new.0.is_empty() {
                 call(shell, format!("setStorage('{area}',{},{})", quote(&shell.dev.storage_new.0), quote(&shell.dev.storage_new.1)), |_| {});
                 shell.dev.storage_new = Default::default();
                 reload = true;
             }
-            if ui.button("Очистить всё").clicked() {
+            if ui.button(crate::i18n::t("Очистить всё", "Clear all")).clicked() {
                 call(shell, format!("clearStorage('{area}')"), |_| {});
                 reload = true;
             }
         });
         if entries.is_empty() {
-            ui.label(RichText::new("Пусто").color(c.dim));
+            ui.label(RichText::new(crate::i18n::t("Пусто", "Empty")).color(c.dim));
         }
         egui::ScrollArea::vertical().id_salt("obsos-storage").auto_shrink([false, false]).show(ui, |ui| {
             for (key, value) in &entries {
@@ -1377,7 +1382,7 @@ fn storage(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
                     if ui.small_button("×").clicked() {
                         remove = Some(key.clone());
                     }
-                    if ui.add(egui::Label::new(mono(key).color(c.attr)).sense(Sense::click())).on_hover_text("щелчок — изменить").clicked() {
+                    if ui.add(egui::Label::new(mono(key).color(c.attr)).sense(Sense::click())).on_hover_text(crate::i18n::t("щелчок — изменить", "click to edit")).clicked() {
                         shell.dev.storage_new = (key.clone(), value.clone());
                     }
                     ui.add(egui::Label::new(mono(value)).truncate());
@@ -1403,11 +1408,11 @@ fn performance(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
     }
     ui.ctx().request_repaint_after(Duration::from_millis(1000));
     let Some(p) = shell.dev.perf.borrow().clone().filter(|p| *p != Value::Null) else {
-        ui.label("Читаю…");
+        ui.label(crate::i18n::t("Читаю…", "Reading…"));
         return;
     };
-    ui.label(mono(format!("Состояние: {} · элементов DOM: {} · страница открыта {:.1} с", p.str_field("ready").unwrap_or(""), field_num(&p, "elements"), field_num(&p, "now") as f64 / 1000.0)));
-    ui.label(mono(format!("Рисует: {}", shell.renderer_name)));
+    ui.label(mono(crate::tf!("Состояние: {} · элементов DOM: {} · страница открыта {:.1} с", "State: {} · DOM elements: {} · page open for {:.1} s", p.str_field("ready").unwrap_or(""), field_num(&p, "elements"), field_num(&p, "now") as f64 / 1000.0)));
+    ui.label(mono(crate::tf!("Рисует: {}", "Renderer: {}", shell.renderer_name)));
     let mut marks: Vec<(String, f64)> = Vec::new();
     for m in array(&p, "nav").iter().chain(array(&p, "paint")) {
         if let Value::Arr(a) = m {
@@ -1421,12 +1426,12 @@ fn performance(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
     egui::Grid::new("obsos-perf-marks").striped(true).num_columns(2).show(ui, |ui| {
         for (name, ms) in &marks {
             ui.label(mono(name));
-            ui.label(mono(format!("{ms:.0} мс")).color(c.tag));
+            ui.label(mono(crate::tf!("{ms:.0} мс", "{ms:.0} ms")).color(c.tag));
             ui.end_row();
         }
     });
     ui.add_space(6.0);
-    ui.label(RichText::new("Загрузка ресурсов").strong());
+    ui.label(RichText::new(crate::i18n::t("Загрузка ресурсов", "Resource loading")).strong());
     let rows: Vec<(String, f64, f64)> = array(&p, "res")
         .iter()
         .filter_map(|r| match r {
@@ -1450,8 +1455,8 @@ fn performance(ui: &mut Ui, shell: &mut Shell, c: &Colors) {
             let x0: f32 = rect.left() + name_w + (*start / end) as f32 * bar_w;
             let w = ((*duration / end) as f32 * bar_w).max(2.0);
             ui.painter().rect_filled(Rect::from_min_size(Pos2::new(x0, rect.top() + 4.0), vec2(w, 8.0)), 2.0, c.tag);
-            ui.painter().text(pos2(rect.right(), rect.center().y), Align2::RIGHT_CENTER, format!("{duration:.0} мс"), FontId::monospace(10.5), c.dim);
-            response.on_hover_text(format!("{url}\nначало {start:.0} мс, длительность {duration:.0} мс"));
+            ui.painter().text(pos2(rect.right(), rect.center().y), Align2::RIGHT_CENTER, crate::tf!("{duration:.0} мс", "{duration:.0} ms"), FontId::monospace(10.5), c.dim);
+            response.on_hover_text(crate::tf!("{url}\nначало {start:.0} мс, длительность {duration:.0} мс", "{url}\nstart {start:.0} ms, duration {duration:.0} ms"));
         }
     });
 }
